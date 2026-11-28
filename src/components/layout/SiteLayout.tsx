@@ -16,6 +16,8 @@ function useScrollTopOnNavigate() {
 export function SiteLayout() {
   useScrollTopOnNavigate();
   const { goToVillage } = useSiteNavigation();
+  // The village is full-screen; its own top bar has the menu.
+  const onVillage = useLocation().pathname === ROUTES.home;
 
   return (
     <div className="flex min-h-dvh flex-col bg-night text-parchment">
@@ -29,20 +31,22 @@ export function SiteLayout() {
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3 border-b-4 border-soil-dark bg-grass-dark px-4 py-2.5">
-        <Link
-          to={ROUTES.home}
-          onClick={(e) => {
-            if (!isPlainClick(e)) return;
-            e.preventDefault();
-            goToVillage();
-          }}
-          className="font-pixel text-base font-bold tracking-wider text-parchment sm:text-lg"
-        >
-          HEVIL&apos;S WORLD
-        </Link>
-        <MainNav />
-      </header>
+      {!onVillage && (
+        <header className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-3 border-b-4 border-soil-dark bg-grass-dark px-4 py-2.5">
+          <Link
+            to={ROUTES.home}
+            onClick={(e) => {
+              if (!isPlainClick(e)) return;
+              e.preventDefault();
+              goToVillage();
+            }}
+            className="font-pixel text-base font-bold tracking-wider text-parchment sm:text-lg"
+          >
+            HEVIL&apos;S WORLD
+          </Link>
+          <MainNav />
+        </header>
+      )}
       <main id="main" tabIndex={-1} className="flex flex-1 flex-col outline-none">
         <Suspense fallback={<p className="p-6 font-pixel text-sm">Loading…</p>}>
           <Outlet />

@@ -1,6 +1,7 @@
 /**
- * Core game constants. The game renders at a small "virtual" resolution and is
- * scaled up by integer multiples for crisp pixel art (see utils/pixelZoom.ts).
+ * Core game constants. GAME_WIDTH x GAME_HEIGHT is the design size: the 480 px
+ * wide backdrop strips and the initial canvas. At runtime the canvas matches the
+ * viewport and the camera zooms in whole steps (see camera/cameraZoom.ts).
  */
 export const GAME_WIDTH = 480;
 export const GAME_HEIGHT = 270;
@@ -30,6 +31,8 @@ export const DEPTH = {
   player: 30,
   decorFront: 35,
   prompt: 40,
+  /** Opening darkness / reveal circle, above everything in the world. */
+  overlay: 100,
 } as const;
 
 /** Registry keys used to pass settings from React into the game. */
@@ -37,6 +40,8 @@ export const REGISTRY_KEYS = {
   reducedMotion: 'reducedMotion',
   /** ReturnPoint | null: where the player appears when the village loads. */
   spawn: 'spawn',
+  /** boolean: start with the opening darkness + reveal (first village visit per page load). */
+  intro: 'intro',
 } as const;
 
 /**

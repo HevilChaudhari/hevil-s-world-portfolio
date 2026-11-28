@@ -26,7 +26,9 @@ Explore a pixel-art countryside village, talk to its villagers and step into its
 - **Villagers with branching dialogue.** NPCs with portraits, typewriter text and keyboard, number-key or mouse choices that lead straight to the matching page.
 - **Never forced to play.** A header and a building menu reach every page, with optional "walk there" fast travel. Coming back to the village returns you to the door you used.
 - **Data-driven content.** Projects, dialogues, buildings and pages are plain TypeScript data. Adding a project means adding one object; missing details show a clearly marked placeholder instead of invented text.
-- **Crisp pixel art at any size.** The game renders at 480×270 and scales by whole numbers, so pixels stay sharp.
+- **Cinematic opening.** The village starts as a small lit circle in the dark; entering the world grows the circle past the screen edges while the camera zooms out to the full-screen village.
+- **Free camera.** The camera follows the player, and visitors can drag to explore and scroll (or pinch) to zoom; *Focus on player* glides back.
+- **Crisp pixel art at any size.** The game fills the browser window and the camera settles on whole-number zoom levels, so pixels stay sharp.
 - **Static and fast.** No backend. Each page is its own lazy-loaded chunk, and the game engine downloads only when the village is opened.
 - **Accessible by design.** Keyboard navigation, focus management, screen-reader announcements, and respect for the reduced-motion setting.
 
@@ -107,9 +109,11 @@ Open http://localhost:5173.
 | A / D or ← / → | Walk |
 | W / ↑ / Space | Jump |
 | E | Talk, read, or enter a building |
+| Mouse drag | Look around the village |
+| Mouse wheel | Zoom in and out |
 | Esc | Open the menu |
 
-On phones and tablets, on-screen controls appear instead (◀ ▶ to walk, **Jump**, **Use**). The **Simple view** button lists every page without the game.
+On phones and tablets, on-screen controls appear instead (◀ ▶ to walk, **Jump**, **Use**); drag to look around and pinch to zoom. The **Menu** button lists every page without playing.
 
 ## Project structure
 
@@ -146,7 +150,8 @@ The [development guide](docs/DEVELOPMENT.md) has the details: editing the villag
 - [x] Projects listing and data-driven project pages
 - [x] Test Cases, Vlogs, Resume, Experience and About pages (data-driven; content being filled in)
 - [ ] Technical Notes and Architecture pages
-- [x] Mobile touch controls, Simple view and responsive layouts
+- [x] Mobile touch controls and responsive layouts
+- [x] Cinematic opening reveal, full-screen village and free camera
 - [x] Performance work and automated tests
 - [x] Automated GitHub Pages deployment
 

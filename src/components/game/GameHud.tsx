@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PageId } from '@/data/pages';
 import { EventBus } from '@/game/systems/EventBus';
 import type { InteractionFocus, InteractionTriggered } from '@/game/interactions/types';
+import { isGameplayMode, type CameraMode } from '@/game/camera/cameraMode';
 import { useMenu } from '@/components/navigation/menuContext';
 import { useGameEvent } from '@/hooks/useGameEvent';
 import { useSiteNavigation } from '@/hooks/useSiteNavigation';
 import { ControlsHint } from './ControlsHint';
+import { GameTopBar } from './GameTopBar';
 import { InteractionPrompt } from './InteractionPrompt';
 import { DialogueBox } from './dialogue/DialogueBox';
 
@@ -15,11 +17,13 @@ interface ActiveDialogue extends InteractionTriggered {
 }
 
 /**
- * React layer drawn over the game canvas: controls legend (keyboard only),
- * interaction prompt and dialogue window. Freezes player input while a dialogue or the site menu
+ * React layer drawn over the game canvas: top bar (title, Focus on player, menu),
+ * controls legend (keyboard only), interaction prompt and dialogue window. During the
+ * opening intro only the Esc-to-menu shortcut is active. Freezes player input while a dialogue or the site menu
  * is open, and opens the menu on Esc (the in-game pause / menu key).
  */
-export function GameHud({ touch = false }: { touch?: boolean }) {
+export function GameHud({ touch = false, mode }: { touch?: boolean; mode: CameraMode }) {
+  const playing = isGameplayMode(mode);
   const { openPage } = useSiteNavigation();
   const menu = useMenu();
   const [focus, setFocus] = useState<InteractionFocus | null>(null);
@@ -54,11 +58,12 @@ export function GameHud({ touch = false }: { touch?: boolean }) {
   return (
     <div className="pointer-events-none absolute inset-0">
       {/* The legend gives way to the prompt so they never overlap on small screens. */}
-      {!isLocked && !focus && !touch && <ControlsHint />}
-      {!isLocked && focus && <InteractionPrompt focus={focus} touch={touch} />}
+      {playing && <GameTopBar mode={mode} touch={touch} />}
+      {playing && !isLocked && !focus && !touch && <ControlsHint />}
+      {playing && !isLocked && focus && <InteractionPrompt focus={focus} touch={touch} />}
       {/* Polite live region: announces what can be interacted with to screen readers. */}
       <p className="sr-only" aria-live="polite">
-        {focus && !isLocked ? `${focus.label}. ${touch ? 'Tap Use.' : 'Press E.'}` : ''}
+        {playing && focus && !isLocked ? `${focus.label}. ${touch ? 'Tap Use.' : 'Press E.'}` : ''}
       </p>
       {active && (
         <DialogueBox

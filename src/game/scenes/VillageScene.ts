@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { DEPTH, GAME_HEIGHT, GAME_WIDTH, PALETTE, REGISTRY_KEYS, SCENE_KEYS, TILE_SIZE } from '../config/constants';
+import { CameraDirector } from '../camera/CameraDirector';
 import { TEXTURE_KEYS } from '../config/assetKeys';
 import { BUILDINGS } from '@/data/buildings';
 import type { ReturnPoint } from '@/utils/villageReturn';
@@ -20,7 +21,7 @@ import { VILLAGE_MAP } from '../maps/villageMap';
 import { EventBus } from '../systems/EventBus';
 import { KeyboardInput, NEUTRAL_INTENT } from '../systems/KeyboardInput';
 import { VirtualInput } from '../systems/VirtualInput';
-import { ParallaxBackground } from '../systems/ParallaxBackground';
+import { ParallaxBackground, screenSpan } from '../systems/ParallaxBackground';
 
 /** Parallax factor shared by the hills strip and the windmills standing on them. */
 const HILLS_SCROLL = 0.5;
@@ -32,13 +33,16 @@ const colToX = (col: number) => col * TILE_SIZE + TILE_SIZE / 2;
 
 /**
  * The explorable village: tile-based terrain, parallax backdrop, scenery,
- * solid obstacles, interactables and the player, with a following camera.
+ * solid obstacles, interactables and the player. The camera (opening reveal,
+ * follow, drag/zoom exploration) is run by CameraDirector.
  */
 export class VillageScene extends Phaser.Scene {
   private player!: Player;
   private keyboardInput!: KeyboardInput;
   private virtualInput!: VirtualInput;
   private parallax!: ParallaxBackground;
+  private sky!: Phaser.GameObjects.Graphics;
+  private cameraDirector!: CameraDirector;
   private interactions!: InteractionSystem;
   private windmillBlades: Phaser.GameObjects.Image[] = [];
   private npcs: Npc[] = [];
@@ -86,12 +90,12 @@ export class VillageScene extends Phaser.Scene {
     this.interactions = new InteractionSystem(this, interactables);
     this.listenForUiEvents();
 
-    // Camera: locked vertically to the screen height, follows the player horizontally.
-    const camera = this.cameras.main;
-    camera.setBounds(0, 0, worldWidth, GAME_HEIGHT);
-    camera.startFollow(this.player, true, 0.12, 0.12);
-    camera.setDeadzone(32, GAME_HEIGHT);
-    camera.roundPixels = true;
+    this.cameraDirector = new CameraDirector(this, this.player, {
+      worldWidth,
+      worldHeight,
+      intro: this.registry.get(REGISTRY_KEYS.intro) === true,
+      reducedMotion: () => this.registry.get(REGISTRY_KEYS.reducedMotion) === true,
+    });
 
     EventBus.emit('scene-ready', { sceneKey: SCENE_KEYS.village });
   }
@@ -99,24 +103,30 @@ export class VillageScene extends Phaser.Scene {
   update(time: number, delta: number): void {
     const animate = this.registry.get(REGISTRY_KEYS.reducedMotion) !== true;
     // Keyboard and on-screen touch buttons feed the same intent.
+    // Read every frame (even when ignored) so keys pressed during the intro are consumed.
     const input = this.virtualInput.mergeInto(this.keyboardInput.read());
+    const locked = this.uiLocked || !this.cameraDirector.allowsGameplay;
 
     const { consumedUp } = this.interactions.update({
       playerX: this.player.x,
       playerFeetY: this.player.body.bottom,
       interactPressed: input.interactPressed,
       upPressed: input.upPressed,
-      locked: this.uiLocked,
+      locked: locked,
       time,
       animate,
     });
 
     // W/Up used to enter a door must not also make the player jump.
-    const movement = this.uiLocked ? NEUTRAL_INTENT : consumedUp ? { ...input, jumpPressed: false, jumpHeld: false } : input;
+    const movement = locked ? NEUTRAL_INTENT : consumedUp ? { ...input, jumpPressed: false, jumpHeld: false } : input;
     this.player.move(movement, delta);
     for (const npc of this.npcs) npc.watch(this.player.x);
 
-    this.parallax.update(this.cameras.main.scrollX, delta, animate);
+    this.cameraDirector.update(time, delta);
+    const camera = this.cameras.main;
+    const span = screenSpan(camera);
+    this.sky.setPosition(span.x, 0).setScale(span.width / GAME_WIDTH, 1);
+    this.parallax.update(camera, delta, animate);
     if (animate) {
       for (const blades of this.windmillBlades) blades.angle += (WINDMILL_SPIN * delta) / 1000;
     }
@@ -155,14 +165,16 @@ export class VillageScene extends Phaser.Scene {
   /** Fast travel: place the player on the ground at x and snap the camera there. */
   private teleportTo(x: number): void {
     this.player.placeAt(x, this.surfaceYAt(x));
-    const camera = this.cameras.main;
-    camera.centerOn(x, camera.midPoint.y);
+    this.cameraDirector.snapToPlayer();
   }
 
   private createBackdrop(mapDef: MapDefinition, groundY: number): void {
-    const sky = this.add.graphics().setScrollFactor(0).setDepth(DEPTH.sky);
+    // Screen-wide horizontally (resized to the view in update), world-aligned vertically.
+    // Above y = 0 the canvas background (also skyTop) continues the sky.
+    const sky = this.add.graphics().setScrollFactor(0, 1).setDepth(DEPTH.sky);
     sky.fillGradientStyle(PALETTE.skyTop, PALETTE.skyTop, PALETTE.skyBottom, PALETTE.skyBottom, 1);
     sky.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    this.sky = sky;
 
     const heightOf = (key: string) => this.textures.getFrame(key).height;
     const hillsTop = groundY - heightOf(TEXTURE_KEYS.hills) + 4;
@@ -180,11 +192,11 @@ export class VillageScene extends Phaser.Scene {
       this.add
         .image(prop.x, baseY, TEXTURE_KEYS.windmill)
         .setOrigin(0.5, 1)
-        .setScrollFactor(HILLS_SCROLL)
+        .setScrollFactor(HILLS_SCROLL, 1)
         .setDepth(DEPTH.windmills);
       const blades = this.add
         .image(prop.x, baseY - 60, TEXTURE_KEYS.windmillBlades)
-        .setScrollFactor(HILLS_SCROLL)
+        .setScrollFactor(HILLS_SCROLL, 1)
         .setDepth(DEPTH.windmills)
         .setAngle(prop.x % 90);
       this.windmillBlades.push(blades);

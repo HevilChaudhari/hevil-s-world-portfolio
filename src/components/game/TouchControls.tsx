@@ -102,7 +102,7 @@ export function TouchControls() {
       className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex select-none items-end justify-between pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] text-soil-dark [-webkit-touch-callout:none]"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Movement pad. Hidden from assistive tech: the site menu and Simple view are the accessible way around. */}
+      {/* Movement pad. Hidden from assistive tech: the site menu is the accessible way around. */}
       <div
         aria-hidden="true"
         className="pointer-events-auto flex touch-none gap-3 p-1"

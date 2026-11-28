@@ -1,4 +1,5 @@
 import type { BuildingId } from '@/data/buildings';
+import type { CameraMode, IntroAnchor } from '../camera/cameraMode';
 import type { SceneKey } from '../config/constants';
 import type { InteractionFocus, InteractionTriggered } from '../interactions/types';
 import type { VirtualButtons } from './VirtualInput';
@@ -17,6 +18,10 @@ export interface GameEventMap {
   'interaction-focus': InteractionFocus | null;
   /** The player interacted with something. */
   'interaction-triggered': InteractionTriggered;
+  /** Camera / presentation state changed (intro, reveal, follow, panned...). */
+  'camera-mode': CameraMode;
+  /** Intro circle position on the canvas (sent while in intro, and on resize). */
+  'intro-anchor': IntroAnchor;
 
   // ---- React -> Game ----
   /** A UI panel opened/closed; the game freezes player input while open. */
@@ -27,6 +32,10 @@ export interface GameEventMap {
   'ui-travel': { building: BuildingId };
   /** On-screen touch buttons changed (sent on every change, released when hidden). */
   'ui-virtual-input': VirtualButtons;
+  /** The visitor chose to enter the world: start the opening reveal. */
+  'ui-intro-start': null;
+  /** "Focus on player": glide the camera back and resume following. */
+  'ui-camera-focus': null;
 }
 
 export type GameEventName = keyof GameEventMap;

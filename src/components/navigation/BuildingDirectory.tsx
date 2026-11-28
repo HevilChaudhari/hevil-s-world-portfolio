@@ -16,7 +16,7 @@ interface BuildingDirectoryProps {
 
 /**
  * Every village location with its pages and a "walk there" button.
- * Shared by the site menu and the home page's Simple view.
+ * Used by the site menu.
  */
 export function BuildingDirectory({ onBeforeNavigate, onTravel, headingLevel: Heading = 'h3' }: BuildingDirectoryProps) {
   const { openPage } = useSiteNavigation();

@@ -3,7 +3,6 @@ import type { TestCase } from '@/data/testCases';
 import { NOT_APPLICABLE } from '@/types/project';
 import { missingProjectFields } from './contentStatus';
 import { formatDate, formatDateRange } from './formatDate';
-import { computePixelZoom } from './pixelZoom';
 import { countByStatus, groupBy } from './testStats';
 
 /** In-memory Web Storage for code that persists settings. */
@@ -20,22 +19,6 @@ function memoryStorage(): Storage {
     setItem: (k, v) => void data.set(k, String(v)),
   };
 }
-
-describe('computePixelZoom', () => {
-  it('uses the largest whole-number zoom that fits', () => {
-    expect(computePixelZoom(1280, 800, 480, 270)).toBe(2);
-    expect(computePixelZoom(1920, 1080, 480, 270)).toBe(4);
-    expect(computePixelZoom(844, 334, 480, 270)).toBe(1);
-  });
-
-  it('falls back to a fractional zoom on screens smaller than the game', () => {
-    expect(computePixelZoom(390, 600, 480, 270)).toBeCloseTo(390 / 480);
-  });
-
-  it('never returns 0 for an unmeasured container', () => {
-    expect(computePixelZoom(0, 0, 480, 270)).toBe(1);
-  });
-});
 
 describe('formatDate', () => {
   it('formats year, month and day precision without time-zone shifts', () => {
@@ -97,43 +80,5 @@ describe('village return point (sessionStorage)', () => {
     expect(readReturnPoint()).toBeNull();
     sessionStorage.setItem('hevils-world:village-return', JSON.stringify({ building: 'castle', x: 'far' }));
     expect(readReturnPoint()).toEqual({ building: 'castle', x: undefined });
-  });
-});
-
-describe('home page mode (localStorage)', () => {
-  beforeEach(() => {
-    vi.resetModules();
-    vi.stubGlobal('localStorage', memoryStorage());
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('defaults to the game and remembers Simple view', async () => {
-    const navMode = await import('./navMode');
-    expect(navMode.getNavMode()).toBe('game');
-    const listener = vi.fn();
-    const off = navMode.subscribeNavMode(listener);
-    navMode.setNavMode('simple');
-    expect(listener).toHaveBeenCalledOnce();
-    expect(localStorage.getItem('hevils-world:nav-mode')).toBe('simple');
-    off();
-
-    vi.resetModules();
-    const reloaded = await import('./navMode');
-    expect(reloaded.getNavMode()).toBe('simple');
-  });
-
-  it('still works when storage is unavailable', async () => {
-    vi.stubGlobal('localStorage', {
-      getItem: () => {
-        throw new Error('blocked');
-      },
-      setItem: () => {
-        throw new Error('blocked');
-      },
-    });
-    const navMode = await import('./navMode');
-    expect(navMode.getNavMode()).toBe('game');
-    navMode.setNavMode('simple');
-    expect(navMode.getNavMode()).toBe('simple');
   });
 });

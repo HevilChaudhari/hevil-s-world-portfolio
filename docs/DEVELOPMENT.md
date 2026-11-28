@@ -46,12 +46,14 @@ Dev-only helpers:
 | W / ↑ / Space | Jump (hold for a higher jump) |
 | E | Talk to a villager, read a sign, enter a building (the on-screen prompt can also be clicked or tapped) |
 | W / ↑ at a door | Enter instead of jumping (Space always jumps) |
+| Mouse drag | Move the camera (follow pauses; **Focus on player** glides back and resumes it) |
+| Mouse wheel | Zoom in/out in whole steps (about the pointer while exploring, about the player while following) |
 | Esc | Open the site menu (every page plus fast travel); Esc again closes it |
 | In dialogue | E / Enter / Space: skip typing, then select · ↑↓ or W/S: move · 1-9: pick a choice · Esc: close |
 
-**Touch screens** (phones, tablets, or any device once the screen is touched) get on-screen controls instead of the keyboard legend: ◀ ▶ to walk (slide a finger between them without lifting), **Jump** (hold for a higher jump), and **Use** to talk, read or enter (enabled when something is in range; the prompt above it can be tapped too). In dialogue, tap the text to skip typing and tap a choice. In portrait the controls sit below the game; in landscape, beside it. Keyboards keep working alongside touch.
+**Touch screens** (phones, tablets, or any device once the screen is touched) get on-screen controls instead of the keyboard legend: ◀ ▶ to walk (slide a finger between them without lifting), **Jump** (hold for a higher jump), and **Use** to talk, read or enter (enabled when something is in range; the prompt above it can be tapped too). In dialogue, tap the text to skip typing and tap a choice. One finger dragged on the village moves the camera and two fingers pinch-zoom; the controls float over the bottom of the screen. Keyboards keep working alongside touch.
 
-**Simple view:** the "Simple view" button on the village (or the switch at the bottom of the menu) replaces the game with a directory of every building and page. The choice is remembered in localStorage (`hevils-world:nav-mode`), and Phaser is not downloaded at all in this mode. "Play the village" or any "Walk there in the village" button switches back.
+**Opening and camera:** the first time the village is shown per page load, it starts dark with a lit circle around the player ("click/tap to enter", or Enter/Space). Entering grows the circle past the screen edges while the camera zooms out (instant under reduced motion); coming back from a page skips it. The village is full-screen (the site header is hidden there; the in-game **Menu** button and Esc open the site menu). Zoom levels per screen size are in `src/game/camera/cameraZoom.ts`; the state machine (intro, revealing, gameplay, panned, focusing) is `src/game/camera/CameraDirector.ts`.
 
 ## Routes
 

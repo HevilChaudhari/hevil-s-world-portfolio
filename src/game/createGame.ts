@@ -7,6 +7,10 @@ export interface CreateGameOptions {
   reducedMotion: boolean;
   /** Where the player appears; null = the map's spawn column. */
   spawn: ReturnPoint | null;
+  /** Start in darkness with the opening circular reveal. */
+  intro: boolean;
+  /** Initial canvas size (canvas px). */
+  size: { width: number; height: number };
 }
 
 declare global {
@@ -18,9 +22,10 @@ declare global {
 
 /** Single entry point the React layer uses to start the game. */
 export function createGame(parent: HTMLElement, options: CreateGameOptions): Phaser.Game {
-  const game = new Phaser.Game(createGameConfig(parent));
+  const game = new Phaser.Game(createGameConfig(parent, options.size));
   game.registry.set(REGISTRY_KEYS.reducedMotion, options.reducedMotion);
   game.registry.set(REGISTRY_KEYS.spawn, options.spawn);
+  game.registry.set(REGISTRY_KEYS.intro, options.intro);
   releaseEngineResourcesOnDestroy(game);
   removeVisibilityHandlerOnDestroy(game);
 

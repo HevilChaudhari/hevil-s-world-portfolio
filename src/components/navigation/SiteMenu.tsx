@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ROUTES } from '@/app/routes';
 import { isPlainClick, useSiteNavigation } from '@/hooks/useSiteNavigation';
-import { useNavMode } from '@/hooks/useNavMode';
 import { BuildingDirectory } from './BuildingDirectory';
 import { useMenu } from './menuContext';
 
@@ -14,7 +13,6 @@ export function SiteMenu() {
   const { isOpen, close } = useMenu();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const { goToVillage, travelTo } = useSiteNavigation();
-  const [navMode, setNavMode] = useNavMode();
   const onVillage = useLocation().pathname === ROUTES.home;
 
   useEffect(() => {
@@ -67,34 +65,8 @@ export function SiteMenu() {
           </Link>
         )}
 
-        <BuildingDirectory
-          onBeforeNavigate={close}
-          onTravel={(id) => {
-            // Fast travel needs the game: leave Simple view first.
-            setNavMode('game');
-            travelTo(id);
-          }}
-        />
+        <BuildingDirectory onBeforeNavigate={close} onTravel={travelTo} />
 
-        <p className="mt-5 flex flex-wrap items-center gap-3 border-t-2 border-soil/20 pt-4 text-sm">
-          <span>Home page:</span>
-          <button
-            type="button"
-            aria-pressed={navMode === 'game'}
-            onClick={() => thenClose(() => setNavMode('game'))}
-            className={`px-3 py-1 text-xs pixel-button ${navMode === 'game' ? 'bg-wheat' : 'bg-white hover:bg-parchment'}`}
-          >
-            Play the village
-          </button>
-          <button
-            type="button"
-            aria-pressed={navMode === 'simple'}
-            onClick={() => thenClose(() => setNavMode('simple'))}
-            className={`px-3 py-1 text-xs pixel-button ${navMode === 'simple' ? 'bg-wheat' : 'bg-white hover:bg-parchment'}`}
-          >
-            Simple view (no game)
-          </button>
-        </p>
       </div>
     </dialog>
   );
