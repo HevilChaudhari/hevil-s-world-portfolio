@@ -1,135 +1,282 @@
 import Phaser from 'phaser';
-import { DEPTH, GAME_HEIGHT, GAME_WIDTH, PALETTE, REGISTRY_KEYS, SCENE_KEYS, TILE_SIZE } from '../config/constants';
-import { CameraDirector } from '../camera/CameraDirector';
-import { TEXTURE_KEYS } from '../config/assetKeys';
-import { BUILDINGS } from '@/data/buildings';
+import { BUILDINGS, type BuildingId } from '@/data/buildings';
+import { PAGES } from '@/data/pages';
+import { NPCS, type NpcId } from '@/data/npcs';
 import type { ReturnPoint } from '@/utils/villageReturn';
-import { NPCS } from '@/data/npcs';
+import { DEPTH, PALETTE, REGISTRY_KEYS, SCENE_KEYS } from '../config/constants';
+import { MAP_ASSETS, TEXTURE_KEYS } from '../config/assetKeys';
+import { CameraDirector } from '../camera/CameraDirector';
 import { paintTexture } from '../assets/placeholders';
 import { signboardPainter } from '../assets/placeholders/signboard';
+import { PROP_FRAMES } from '../assets/placeholders/topdownProps';
+import { ROLE_PROPS } from '../assets/placeholders/villageFx';
 import { Npc } from '../entities/Npc';
+import { createAmbientVillagers } from '../entities/AmbientVillagers';
+import { NameTag, SpeechBubble } from '../entities/NameTag';
+import { createAnimals } from '../entities/Animals';
+import { PLAYER_SIT, ensurePlayerSitTexture } from '../entities/playerSit';
+import { SeatRegistry, benchSeats, type Seat } from '../world/benchSeats';
+import { PLAYER_FEET_ROW, PLAYER_FRAME } from '../config/playerConfig';
+import { buildWalkGrid, isFree, type WalkGrid } from '../maps/topdown/walkGrid';
 import { Player } from '../entities/Player';
-import { BUILDING_ART, NPC_ART } from '../world/worldArt';
 import { INTERACTABLE_KINDS } from '../interactions/interactableKinds';
 import { InteractionSystem, type PlacedInteractable } from '../interactions/InteractionSystem';
-import { buildTerrain, type TerrainData } from '../maps/buildTerrain';
-import { createTerrainLayers } from '../maps/createTerrainLayers';
-import { DECORATION_STYLES } from '../maps/decorationTypes';
-import type { MapDefinition } from '../maps/types';
-import { validatePlacements } from '../maps/validateMap';
-import { VILLAGE_MAP } from '../maps/villageMap';
+import { TILE } from '../maps/topdown/tileIndex';
+import { EXTRUDE, extrudeTileset } from '../maps/topdown/extrudeTileset';
+import { TILE_LAYERS, collisionGrid, duckFits, parseVillageMap, solidRects, type Point, type TiledMapJson, type VillageMapData } from '../maps/topdown/villageMap';
 import { EventBus } from '../systems/EventBus';
+import { playBuildingEntry, playBuildingExit } from '../systems/BuildingEntry';
+import { FallingLeaves } from '../systems/FallingLeaves';
+import { playSlip } from '../systems/PlayerSlip';
+import type { Peel } from '../entities/BananaPeels';
+import { OffscreenIndicators } from '../ui/OffscreenIndicators';
 import { KeyboardInput, NEUTRAL_INTENT } from '../systems/KeyboardInput';
 import { VirtualInput } from '../systems/VirtualInput';
-import { ParallaxBackground, screenSpan } from '../systems/ParallaxBackground';
+import { BUILDING_SIZES, NPC_SOLID, SIGNPOST_SIZE } from '../world/footprints';
+import { BUILDING_ART, NPC_ART, PROP_TEXTURES } from '../world/worldArt';
 
-/** Parallax factor shared by the hills strip and the windmills standing on them. */
-const HILLS_SCROLL = 0.5;
-/** Degrees per second for windmill sails. */
-const WINDMILL_SPIN = 24;
+/** How far in front of a door / villager (px) the player reappears after visiting a page. */
+const RETURN_OFFSET = 12;
+/** Slow, gentle shimmer: the two water frames only shift soft highlights by 1 px. */
+const WATER_FRAME_MS = 800;
+/** Name shown above the player. */
+const PLAYER_NAME = 'Hevil';
+/** Name tags sit this far above the feet (px). */
+const PLAYER_TAG_HEIGHT = 35;
+const VILLAGER_TAG_HEIGHT = 34;
+const LAYER_DEPTHS = [DEPTH.ground, DEPTH.details, DEPTH.obstacles];
 
-/** Centre x (px) of a map column. */
-const colToX = (col: number) => col * TILE_SIZE + TILE_SIZE / 2;
+/** The painted door of a building whose sprite stands at (x, y), for the entry/exit cutscenes. */
+const doorRect = (building: BuildingId, x: number, y: number) => ({ x, y, width: BUILDING_ART[building].doorWidth, height: BUILDING_ART[building].doorHeight });
 
 /**
- * The explorable village: tile-based terrain, parallax backdrop, scenery,
- * solid obstacles, interactables and the player. The camera (opening reveal,
- * follow, drag/zoom exploration) is run by CameraDirector.
+ * The explorable top-down village, built from the Tiled map
+ * (public/assets/maps/village.json): tile layers with collision, buildings,
+ * villagers, signs and props (y-sorted), the player, and the camera (opening
+ * reveal, follow, drag/zoom exploration) run by CameraDirector.
  */
 export class VillageScene extends Phaser.Scene {
   private player!: Player;
+  private playerTag!: NameTag;
+  private playerBubble!: SpeechBubble;
+  private playerTalkMs = 0;
+  /** Bench seats, shared by the player and the villagers. */
+  private seats!: SeatRegistry;
+  /** The seat the player sits on, if any. */
+  private seated: Seat | null = null;
+  private animals: ReturnType<typeof createAnimals> | null = null;
+  /** Edge-of-screen arrows to buildings that are off screen. */
+  private indicators!: OffscreenIndicators;
   private keyboardInput!: KeyboardInput;
   private virtualInput!: VirtualInput;
-  private parallax!: ParallaxBackground;
-  private sky!: Phaser.GameObjects.Graphics;
-  private cameraDirector!: CameraDirector;
   private interactions!: InteractionSystem;
-  private windmillBlades: Phaser.GameObjects.Image[] = [];
-  private npcs: Npc[] = [];
-  private mapDef!: MapDefinition;
-  private terrain!: TerrainData;
+  private cameraDirector!: CameraDirector;
+  private mapData!: VillageMapData;
+  private npcs: { id: NpcId; npc: Npc }[] = [];
+  /** Villagers walking the paths, fishing and playing (no dialogue). */
+  private ambient: ReturnType<typeof createAmbientVillagers> | null = null;
+  private animatedProps: Phaser.GameObjects.Sprite[] = [];
+  /** Water tiles and their autotile mask, for the two-frame ripple animation. */
+  private waterTiles: { tile: Phaser.Tilemaps.Tile; mask: number }[] = [];
+  private waterFrame = 0;
+  private waterElapsed = 0;
+  private animating = true;
   /** True while React shows a panel (dialogue, menu...) that owns the keyboard. */
   private uiLocked = false;
+  /** Walking in through a building door (cutscene): input is ignored. */
+  private entering = false;
+  /** Down on a banana peel: no control until the player is back up. */
+  private slipping = false;
+  private walkGrid!: WalkGrid;
+  private leaves!: FallingLeaves;
 
   constructor() {
     super(SCENE_KEYS.village);
   }
 
   create(): void {
-    const mapDef = VILLAGE_MAP;
-    validatePlacements(mapDef);
-    const terrain = buildTerrain(mapDef);
-    const worldWidth = mapDef.widthTiles * TILE_SIZE;
-    const worldHeight = mapDef.heightTiles * TILE_SIZE;
-    const groundY = mapDef.groundRow * TILE_SIZE;
-
-    this.windmillBlades = [];
+    this.npcs = [];
+    this.animatedProps = [];
+    this.waterTiles = [];
     this.uiLocked = false;
+    this.entering = false;
+    this.seated = null;
+    this.playerTalkMs = 0;
+    this.animating = true;
 
-    this.createBackdrop(mapDef, groundY);
+    const json = this.cache.tilemap.get(MAP_ASSETS.village.key).data as TiledMapJson;
+    const data = parseVillageMap(json);
+    this.mapData = data;
 
-    const { ground } = createTerrainLayers(this, terrain);
-    const interactables = [
-      ...this.placeBuildings(mapDef, terrain),
-      ...this.placeInteractables(mapDef, terrain),
-      ...this.placeNpcs(mapDef, terrain),
-    ];
-    const obstacles = this.placeDecorations(mapDef, terrain);
+    const layers = this.createTileLayers();
+    const solids = this.physics.add.staticGroup();
+    for (const r of solidRects(data)) solids.add(this.add.zone(r.x + r.w / 2, r.y + r.h / 2, r.w, r.h));
 
-    // The world bounds act as invisible walls at both ends of the village.
-    this.physics.world.setBounds(0, 0, worldWidth, worldHeight);
-    this.terrain = terrain;
-    this.mapDef = mapDef;
-    const spawnX = this.resolveSpawnX(this.registry.get(REGISTRY_KEYS.spawn) as ReturnPoint | null);
-    this.player = new Player(this, spawnX, this.surfaceYAt(spawnX));
-    this.physics.add.collider(this.player, ground);
-    this.physics.add.collider(this.player, obstacles);
+    this.placeProps(data);
+    const benches = data.props.filter((p) => p.type === 'bench');
+    this.seats = new SeatRegistry(benchSeats(benches));
+    const interactables = [...this.placeBuildings(data), ...this.placeNpcs(data), ...this.placeSignsAndDoors(data), ...this.placeBenches(benches)];
+    // Lattice of walkable feet positions, for villagers and the dog walking around.
+    const walkGrid = (this.walkGrid = buildWalkGrid(data.widthPx, data.heightPx, data.tileSize, collisionGrid(json), solidRects(data), { w: NPC_SOLID.w, h: NPC_SOLID.h }));
+    this.ambient = createAmbientVillagers(this, walkGrid, { npcs: this.npcs, doors: data.buildings, seats: this.seats });
+    this.animals = createAnimals(this, walkGrid, (p) => duckFits(json, data.tileSize, p));
+    ensurePlayerSitTexture(this);
+
+    this.physics.world.setBounds(0, 0, data.widthPx, data.heightPx);
+    const returnPoint = this.registry.get(REGISTRY_KEYS.spawn) as ReturnPoint | null;
+    const spawn = this.resolveSpawn(returnPoint);
+    this.player = new Player(this, spawn.x, spawn.y);
+    this.playerTag = new NameTag(this, PLAYER_NAME, true);
+    this.playerBubble = new SpeechBubble(this);
+    for (const layer of layers) this.physics.add.collider(this.player, layer);
+    this.physics.add.collider(this.player, solids);
 
     this.keyboardInput = new KeyboardInput(this);
     this.virtualInput = new VirtualInput();
     this.interactions = new InteractionSystem(this, interactables);
     this.listenForUiEvents();
 
+    const intro = this.registry.get(REGISTRY_KEYS.intro) === true;
+    // Behind the tiles: if a gap ever opens between two tiles, it shows grass rather than sky.
+    this.cameras.main.setBackgroundColor(PALETTE.grass);
     this.cameraDirector = new CameraDirector(this, this.player, {
-      worldWidth,
-      worldHeight,
-      intro: this.registry.get(REGISTRY_KEYS.intro) === true,
+      worldWidth: data.widthPx,
+      worldHeight: data.heightPx,
+      intro,
       reducedMotion: () => this.registry.get(REGISTRY_KEYS.reducedMotion) === true,
     });
+
+    this.leaves = new FallingLeaves(this);
+    this.indicators = new OffscreenIndicators(
+      this,
+      data.buildings.map(({ building, x, y }) => ({ building, name: BUILDINGS[building].name, x, y: y - BUILDING_SIZES[building].height / 2 })),
+      (building) => this.teleportTo(this.resolveSpawn({ building })),
+    );
+
+    if (!intro && returnPoint) this.exitBuildingIfAtDoor(returnPoint.building, spawn);
 
     EventBus.emit('scene-ready', { sceneKey: SCENE_KEYS.village });
   }
 
   update(time: number, delta: number): void {
     const animate = this.registry.get(REGISTRY_KEYS.reducedMotion) !== true;
-    // Keyboard and on-screen touch buttons feed the same intent.
     // Read every frame (even when ignored) so keys pressed during the intro are consumed.
     const input = this.virtualInput.mergeInto(this.keyboardInput.read());
-    const locked = this.uiLocked || !this.cameraDirector.allowsGameplay;
+    const locked = this.uiLocked || !this.cameraDirector.allowsGameplay || this.entering || this.slipping;
 
-    const { consumedUp } = this.interactions.update({
+    this.interactions.update({
       playerX: this.player.x,
-      playerFeetY: this.player.body.bottom,
+      playerFeetY: this.player.feetY,
+      facing: this.player.facing,
       interactPressed: input.interactPressed,
-      upPressed: input.upPressed,
-      locked: locked,
+      // No prompts while sitting: walking off stands up.
+      locked: locked || this.seated !== null,
       time,
       animate,
     });
-
-    // W/Up used to enter a door must not also make the player jump.
-    const movement = locked ? NEUTRAL_INTENT : consumedUp ? { ...input, jumpPressed: false, jumpHeld: false } : input;
-    this.player.move(movement, delta);
-    for (const npc of this.npcs) npc.watch(this.player.x);
-
+    if (this.seated) {
+      if (!locked && (input.left || input.right || input.up || input.down)) this.standUp();
+    } else if (!this.player.frozen) this.player.move(locked ? NEUTRAL_INTENT : input, delta, !locked);
+    for (const { npc } of this.npcs) npc.watch(this.player.x, this.player.feetY, delta);
+    this.playerTag.place(this.player.x, this.player.feetY - PLAYER_TAG_HEIGHT + (this.seated ? PLAYER_SIT.fold : 0));
+    this.updatePlayerBubble(delta);
+    const standing = Math.hypot(this.player.body.velocity.x, this.player.body.velocity.y) < 1;
+    const feet = { x: this.player.x, y: this.player.feetY };
+    // Sitting on a bench counts as idle: villagers may come over for a chat.
+    this.ambient?.update(delta, { player: feet, idle: standing && !locked && (this.seated !== null || !this.interactions.hasFocus) });
+    this.animals?.update(delta, feet, !standing);
     this.cameraDirector.update(time, delta);
-    const camera = this.cameras.main;
-    const span = screenSpan(camera);
-    this.sky.setPosition(span.x, 0).setScale(span.width / GAME_WIDTH, 1);
-    this.parallax.update(camera, delta, animate);
-    if (animate) {
-      for (const blades of this.windmillBlades) blades.angle += (WINDMILL_SPIN * delta) / 1000;
+    this.indicators.update(this.cameras.main, this.cameraDirector.allowsGameplay && !this.entering && !this.slipping && !this.uiLocked);
+    this.animateScenery(delta, animate);
+    this.leaves.update(delta, this.cameras.main, animate);
+    if (!locked && !this.seated && !this.player.frozen) this.checkForPeel();
+  }
+
+  // ---- map ---------------------------------------------------------------------
+
+  private createTileLayers(): Phaser.Tilemaps.TilemapLayer[] {
+    const map = this.make.tilemap({ key: MAP_ASSETS.village.key });
+    // Extruded copy of the tileset: no 1 px seams between tiles at sub-pixel camera positions.
+    const texture = extrudeTileset(this, TEXTURE_KEYS.villageTiles, map.tileWidth);
+    const tileset = map.addTilesetImage('village', texture, map.tileWidth, map.tileHeight, EXTRUDE.margin, EXTRUDE.spacing);
+    if (!tileset) throw new Error('Village map: tileset "village" not found');
+    return TILE_LAYERS.map((name, i) => {
+      const layer = map.createLayer(name, tileset, 0, 0);
+      if (!layer) throw new Error(`Village map: layer "${name}" not found`);
+      layer.setDepth(LAYER_DEPTHS[i]).setCollisionByProperty({ collides: true });
+      if (name === 'ground') {
+        layer.forEachTile((tile) => {
+          const id = tile.index - tileset.firstgid;
+          if (id >= TILE.water && id < TILE.water + 16) this.waterTiles.push({ tile, mask: id - TILE.water });
+        });
+      }
+      return layer;
+    });
+  }
+
+  private animateScenery(delta: number, animate: boolean): void {
+    if (animate !== this.animating) {
+      this.animating = animate;
+      for (const sprite of this.animatedProps) {
+        if (animate) sprite.anims.resume();
+        else sprite.anims.pause();
+      }
     }
+    if (!animate) return;
+    this.waterElapsed += delta;
+    if (this.waterElapsed < WATER_FRAME_MS) return;
+    this.waterElapsed = 0;
+    this.waterFrame = 1 - this.waterFrame;
+    const base = (this.waterFrame ? TILE.waterAlt : TILE.water) + 1; // tile.index is the gid (firstgid 1)
+    for (const { tile, mask } of this.waterTiles) tile.index = base + mask;
+  }
+
+  /** Spawn point: the exact return point, else the building's door, else the map's spawn. */
+  private resolveSpawn(point: ReturnPoint | null): Point {
+    const { widthPx, heightPx, spawn, buildings } = this.mapData;
+    if (point?.x !== undefined && point.y !== undefined && point.x > 0 && point.y > 0 && point.x < widthPx && point.y < heightPx) {
+      return { x: point.x, y: point.y };
+    }
+    // No saved spot (a fresh visit): start in front of My Home.
+    const door = buildings.find((b) => b.building === (point?.building ?? 'my-home'));
+    return door ? { x: door.x, y: door.y + RETURN_OFFSET } : spawn;
+  }
+
+  /** Walking onto a banana peel: slip. */
+  private checkForPeel(): void {
+    const v = this.player.body.velocity;
+    const speed = Math.hypot(v.x, v.y);
+    if (speed < 25 || !this.ambient) return;
+    const peel = this.ambient.peels.at({ x: this.player.x, y: this.player.feetY });
+    if (peel) this.slip(peel, { x: v.x / speed, y: v.y / speed });
+  }
+
+  /** Slips, falls flat (no control meanwhile) and gets back up after a couple of seconds; see PlayerSlip. */
+  private slip(peel: Peel, dir: Point): void {
+    this.slipping = true;
+    this.ambient?.peels.kick(peel, dir.x, dir.y);
+    this.playerTag.setVisible(false);
+    playSlip(this, this.player, {
+      dir,
+      canStand: (p) => isFree(this.walkGrid, p),
+      reducedMotion: this.registry.get(REGISTRY_KEYS.reducedMotion) === true,
+      onFall: () => this.playerSay('Whoa!'),
+      onLand: () => {
+        this.playerSay('Ouch...');
+        this.ambient?.reactToSlip({ x: this.player.x, y: this.player.y });
+      },
+      done: () => {
+        this.slipping = false;
+        this.playerTag.setVisible(true);
+      },
+    });
+  }
+
+  /** Fast travel: place the player at the building's door and snap the camera there. */
+  private teleportTo(point: Point): void {
+    if (this.slipping || this.entering) return;
+    this.player.placeAt(point.x, point.y);
+    this.cameraDirector.snapToPlayer();
   }
 
   private listenForUiEvents(): void {
@@ -137,7 +284,7 @@ export class VillageScene extends Phaser.Scene {
       EventBus.on('ui-modal-changed', ({ open }) => {
         this.uiLocked = open;
       }),
-      EventBus.on('ui-travel', ({ building }) => this.teleportTo(this.resolveSpawnX({ building }))),
+      EventBus.on('ui-travel', ({ building }) => this.teleportTo(this.resolveSpawn({ building }))),
     ];
     const cleanup = () => {
       unsubscribers.forEach((off) => off());
@@ -147,134 +294,184 @@ export class VillageScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.DESTROY, cleanup);
   }
 
-  /** Turns a return point into a world x, falling back to the map's spawn column. */
-  private resolveSpawnX(point: ReturnPoint | null): number {
-    const fallback = colToX(this.mapDef.spawnCol);
-    if (!point) return fallback;
-    const worldWidth = this.mapDef.widthTiles * TILE_SIZE;
-    if (point.x !== undefined && point.x >= TILE_SIZE && point.x <= worldWidth - TILE_SIZE) return point.x;
-    const placement = this.mapDef.buildings.find((b) => b.building === point.building);
-    return placement ? colToX(placement.col) : fallback;
-  }
+  // ---- placements --------------------------------------------------------------
 
-  private surfaceYAt(x: number): number {
-    const col = Phaser.Math.Clamp(Math.floor(x / TILE_SIZE), 0, this.mapDef.widthTiles - 1);
-    return this.terrain.surfaceRow[col] * TILE_SIZE;
-  }
-
-  /** Fast travel: place the player on the ground at x and snap the camera there. */
-  private teleportTo(x: number): void {
-    this.player.placeAt(x, this.surfaceYAt(x));
-    this.cameraDirector.snapToPlayer();
-  }
-
-  private createBackdrop(mapDef: MapDefinition, groundY: number): void {
-    // Screen-wide horizontally (resized to the view in update), world-aligned vertically.
-    // Above y = 0 the canvas background (also skyTop) continues the sky.
-    const sky = this.add.graphics().setScrollFactor(0, 1).setDepth(DEPTH.sky);
-    sky.fillGradientStyle(PALETTE.skyTop, PALETTE.skyTop, PALETTE.skyBottom, PALETTE.skyBottom, 1);
-    sky.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    this.sky = sky;
-
-    const heightOf = (key: string) => this.textures.getFrame(key).height;
-    const hillsTop = groundY - heightOf(TEXTURE_KEYS.hills) + 4;
-
-    this.parallax = new ParallaxBackground(this, [
-      { key: TEXTURE_KEYS.mountainsFar, y: groundY - heightOf(TEXTURE_KEYS.mountainsFar) - 10, scrollFactor: 0.1, depth: DEPTH.mountainsFar },
-      { key: TEXTURE_KEYS.mountainsNear, y: groundY - heightOf(TEXTURE_KEYS.mountainsNear) - 4, scrollFactor: 0.25, depth: DEPTH.mountainsNear },
-      { key: TEXTURE_KEYS.clouds, y: 8, scrollFactor: 0.15, depth: DEPTH.clouds, driftSpeed: 5 },
-      { key: TEXTURE_KEYS.hills, y: hillsTop, scrollFactor: HILLS_SCROLL, depth: DEPTH.hills },
-    ]);
-
-    // Windmills sit behind the hills strip and move at the same parallax rate.
-    for (const prop of mapDef.backdropProps) {
-      const baseY = groundY - 14;
-      this.add
-        .image(prop.x, baseY, TEXTURE_KEYS.windmill)
-        .setOrigin(0.5, 1)
-        .setScrollFactor(HILLS_SCROLL, 1)
-        .setDepth(DEPTH.windmills);
-      const blades = this.add
-        .image(prop.x, baseY - 60, TEXTURE_KEYS.windmillBlades)
-        .setScrollFactor(HILLS_SCROLL, 1)
-        .setDepth(DEPTH.windmills)
-        .setAngle(prop.x % 90);
-      this.windmillBlades.push(blades);
+  private placeProps(data: VillageMapData): void {
+    for (const prop of data.props) {
+      const texture = PROP_TEXTURES[prop.type];
+      const frames = PROP_FRAMES[prop.type];
+      const depth = DEPTH.world + prop.y;
+      if (!frames) {
+        this.add.image(prop.x, prop.y, texture).setOrigin(0.5, 1).setDepth(depth);
+        continue;
+      }
+      const key = `${texture}-anim`;
+      if (!this.anims.exists(key)) {
+        this.anims.create({ key, frames: this.anims.generateFrameNumbers(texture, { start: 0, end: frames - 1 }), frameRate: 6, repeat: -1 });
+      }
+      const sprite = this.add.sprite(prop.x, prop.y, texture, 0).setOrigin(0.5, 1).setDepth(depth);
+      sprite.play(key);
+      this.animatedProps.push(sprite);
     }
-  }
-
-  /** Places scenery; returns the static physics group of solid obstacles. */
-  private placeDecorations(mapDef: MapDefinition, terrain: TerrainData): Phaser.Physics.Arcade.StaticGroup {
-    const obstacles = this.physics.add.staticGroup();
-    for (const deco of mapDef.decorations) {
-      const style = DECORATION_STYLES[deco.type];
-      const x = colToX(deco.col) + (deco.offsetX ?? 0);
-      const y = terrain.surfaceRow[deco.col] * TILE_SIZE + style.sink;
-      const image = this.add.image(x, y, style.texture).setOrigin(0.5, 1).setDepth(style.depth);
-      if (style.solid) obstacles.add(image);
-    }
-    return obstacles;
-  }
-
-  /** Signposts and cottage doors. */
-  private placeInteractables(mapDef: MapDefinition, terrain: TerrainData): PlacedInteractable[] {
-    return mapDef.interactables.map((def) => {
-      const x = colToX(def.col);
-      const surfaceY = terrain.surfaceRow[def.col] * TILE_SIZE;
-      if (def.kind === 'sign') this.add.image(x, surfaceY + 1, TEXTURE_KEYS.signpost).setOrigin(0.5, 1).setDepth(DEPTH.decorBack);
-      const kind = INTERACTABLE_KINDS[def.kind];
-      return { id: def.id, kind: def.kind, label: def.label, dialogue: def.dialogue, x, surfaceY, ...kind };
-    });
   }
 
   /** Portfolio buildings: sprite, name board and a door interactable each. */
-  private placeBuildings(mapDef: MapDefinition, terrain: TerrainData): PlacedInteractable[] {
-    return mapDef.buildings.map(({ building, col, signCol }) => {
+  private placeBuildings(data: VillageMapData): PlacedInteractable[] {
+    return data.buildings.map(({ building, x, y }) => {
       const info = BUILDINGS[building];
       const art = BUILDING_ART[building];
-      const x = colToX(col);
-      const surfaceY = terrain.surfaceRow[col] * TILE_SIZE;
-      this.add.image(x, surfaceY, art.texture).setOrigin(0.5, 1).setDepth(DEPTH.buildings);
+      this.add.image(x, y, art.texture).setOrigin(0.5, 1).setDepth(DEPTH.world + y);
 
+      // Name board on posts beside the front-left corner, clear of the door.
       const signKey = `sign-board-${building}`;
       paintTexture(this, signKey, signboardPainter(info.signLines));
-      this.add
-        .image(colToX(signCol), terrain.surfaceRow[signCol] * TILE_SIZE + 1, signKey)
-        .setOrigin(0.5, 1)
-        .setDepth(DEPTH.decorBack);
+      const boardWidth = this.textures.getFrame(signKey).width;
+      const boardX = Math.round(x - art.width / 2 - boardWidth / 2 + 6);
+      this.add.image(boardX, y + 4, signKey).setOrigin(0.5, 1).setDepth(DEPTH.world + y + 4);
 
-      const kind = INTERACTABLE_KINDS.building;
       return {
         id: `building-${building}`,
         kind: 'building' as const,
         label: `Enter the ${info.name}`,
         dialogue: info.dialogue,
         x,
-        surfaceY,
-        range: kind.range,
-        acceptsUp: kind.acceptsUp,
-        promptHeight: art.promptHeight,
+        y,
+        range: INTERACTABLE_KINDS.building.range,
+        promptX: x,
+        promptY: y - art.doorHeight - 3,
+        returnX: x,
+        returnY: y + RETURN_OFFSET,
+        // Walk in and open the main page directly; the dialogue stays as the fallback for unpublished pages.
+        action: PAGES[info.pages[0]].available ? () => this.enterBuilding(building, x, y) : undefined,
       };
     });
   }
 
+  /** Benches: an interactable each ("Sit on the bench"). */
+  private placeBenches(benches: readonly Point[]): PlacedInteractable[] {
+    const kind = INTERACTABLE_KINDS.bench;
+    return benches.map((b, i) => ({
+      id: `bench-${i}`,
+      kind: 'bench' as const,
+      label: 'Sit on the bench',
+      x: b.x,
+      y: b.y + 10,
+      range: kind.range,
+      promptX: b.x,
+      promptY: b.y - kind.promptHeight,
+      returnX: b.x,
+      returnY: b.y + 14,
+      action: () => this.sitOnBench(b),
+    }));
+  }
+
+  /** Sits the player on the free half of the bench nearest to them (if any). */
+  private sitOnBench(bench: Point): void {
+    const seat = this.seats.seats
+      .filter((s) => Math.abs(s.x - bench.x) <= 8 && s.feetY === bench.y + 1 && !this.seats.occupant(s.id))
+      .sort((a, b) => Math.abs(a.x - this.player.x) - Math.abs(b.x - this.player.x))[0];
+    if (!seat) return this.playerSay('No room here.');
+    this.seats.take(seat.id, 'player');
+    this.seated = seat;
+    this.player.freeze();
+    this.player.setPosition(seat.x, seat.feetY - PLAYER_FEET_ROW + PLAYER_FRAME.height / 2);
+    this.player.setDepth(DEPTH.world + seat.feetY + 0.5);
+    this.player.facing = 'down';
+    this.player.play(PLAYER_SIT.anim, true);
+    this.playerSay('Ahh, this is nice.');
+  }
+
+  private standUp(): void {
+    const seat = this.seated;
+    if (!seat) return;
+    this.seats.release('player');
+    this.seated = null;
+    this.player.unfreeze(seat.front.x, seat.front.y);
+  }
+
+  private playerSay(text: string): void {
+    this.playerBubble.say(text);
+    this.playerTalkMs = 2200;
+  }
+
+  private updatePlayerBubble(delta: number): void {
+    if (this.playerTalkMs > 0) {
+      this.playerTalkMs -= delta;
+      if (this.playerTalkMs <= 0) this.playerBubble.hide();
+    }
+    this.playerBubble.place(this.player.x, this.player.feetY - PLAYER_TAG_HEIGHT - 10);
+  }
+
+  /** Building entry: walk to the door, it opens, step in, then the page opens (instantly under reduced motion). */
+  private enterBuilding(building: BuildingId, x: number, y: number): void {
+    if (this.entering) return;
+    const open = () => EventBus.emit('building-entered', { building, x, y: y + RETURN_OFFSET });
+    if (this.registry.get(REGISTRY_KEYS.reducedMotion) === true) return open();
+    this.entering = true;
+    playBuildingEntry(this, this.player, doorRect(building, x, y), open, () => this.playerTag.setVisible(false));
+  }
+
+  /**
+   * Back from a building's page (the player reappears in front of its door):
+   * walk out of the open door instead of just standing there. Skipped under
+   * reduced motion and when the spawn isn't that building's door.
+   */
+  private exitBuildingIfAtDoor(building: BuildingId, spawn: Point): void {
+    if (this.registry.get(REGISTRY_KEYS.reducedMotion) === true) return;
+    const door = this.mapData.buildings.find((b) => b.building === building);
+    if (!door || Math.abs(spawn.x - door.x) > 1 || Math.abs(spawn.y - (door.y + RETURN_OFFSET)) > 1) return;
+    this.entering = true;
+    this.playerTag.setVisible(false);
+    playBuildingExit(this, this.player, doorRect(building, door.x, door.y), spawn, () => {
+      this.entering = false;
+      this.playerTag.setVisible(true);
+    });
+  }
+
   /** Villagers: sprite plus a talk interactable each. */
-  private placeNpcs(mapDef: MapDefinition, terrain: TerrainData): PlacedInteractable[] {
-    this.npcs = [];
-    return mapDef.npcs.map(({ npc, col }, index) => {
-      const x = colToX(col);
-      const surfaceY = terrain.surfaceRow[col] * TILE_SIZE;
-      const texture = NPC_ART[npc].texture;
-      this.npcs.push(new Npc(this, x, surfaceY, texture, index));
+  private placeNpcs(data: VillageMapData): PlacedInteractable[] {
+    return data.npcs.map(({ npc, x, y, facing }, index) => {
+      const { texture, role } = NPC_ART[npc];
+      this.npcs.push({ id: npc, npc: new Npc(this, x, y, texture, facing, index, { texture: role.texture, prop: ROLE_PROPS[role.prop] }) });
+      new NameTag(this, NPCS[npc].name).place(x, y - VILLAGER_TAG_HEIGHT);
+      const kind = INTERACTABLE_KINDS.npc;
       return {
         id: `npc-${npc}`,
         kind: 'npc' as const,
         label: `Talk to the ${NPCS[npc].name}`,
         dialogue: `npc-${npc}` as const,
         x,
-        surfaceY,
-        ...INTERACTABLE_KINDS.npc,
+        y,
+        range: kind.range,
+        promptX: x,
+        promptY: y - kind.promptHeight,
+        returnX: x,
+        returnY: y + RETURN_OFFSET + 2,
         portrait: { texture, frame: 0 },
+      };
+    });
+  }
+
+  /** Signposts and cottage doors. */
+  private placeSignsAndDoors(data: VillageMapData): PlacedInteractable[] {
+    return data.interactables.map((item) => {
+      if (item.kind === 'sign') {
+        this.add.image(item.x, item.y, TEXTURE_KEYS.signpost).setOrigin(0.5, 1).setDepth(DEPTH.world + item.y);
+      }
+      const kind = INTERACTABLE_KINDS[item.kind];
+      const promptHeight = item.kind === 'sign' ? SIGNPOST_SIZE.height + 4 : kind.promptHeight;
+      return {
+        id: item.id,
+        kind: item.kind,
+        label: item.label,
+        dialogue: item.dialogue,
+        x: item.x,
+        y: item.y,
+        range: kind.range,
+        promptX: item.x,
+        promptY: item.y - promptHeight,
+        returnX: item.x,
+        returnY: item.y + RETURN_OFFSET,
       };
     });
   }

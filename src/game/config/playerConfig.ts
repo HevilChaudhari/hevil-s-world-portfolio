@@ -1,23 +1,37 @@
 /**
- * Player movement tuning. Speeds in px/s, accelerations in px/s², times in ms.
- * World gravity (gameConfig) is 900 px/s², so JUMP_VELOCITY 310 gives a peak
- * jump height of about 53 px (≈ 3.3 tiles).
+ * Top-down player tuning. Speeds in px/s, accelerations in px/s².
+ * Diagonal movement is normalised, so it is never faster than straight lines.
  */
 export const PLAYER_MOVEMENT = {
-  runSpeed: 105,
-  groundAcceleration: 1400,
-  groundDeceleration: 1800,
-  airAcceleration: 900,
-  airDeceleration: 500,
-  jumpVelocity: 310,
-  /** Upward velocity is multiplied by this when jump is released early. */
-  jumpCutMultiplier: 0.45,
-  maxFallSpeed: 420,
-  /** Grace period after walking off a ledge during which a jump still works. */
-  coyoteTimeMs: 90,
-  /** A jump pressed this long before landing still triggers on landing. */
-  jumpBufferMs: 110,
+  walkSpeed: 84,
+  /** How quickly the player reaches walking speed... */
+  acceleration: 900,
+  /** ...and stops once the keys are released. */
+  deceleration: 1300,
 } as const;
 
-/** Physics body inside the 16x24 frame (narrower than the art, feet aligned to the bottom). */
-export const PLAYER_BODY = { width: 8, height: 20, offsetX: 4, offsetY: 4 } as const;
+/**
+ * Distance (px) covered by one full walk cycle (4 frames = 2 steps). The walk
+ * animation's frame rate is derived from it so the feet plant instead of
+ * sliding: about 14 px per step for a 33 px tall character.
+ */
+export const PLAYER_WALK_CYCLE_PX = 28;
+/** Walk frame rate at full walking speed (frames per second). */
+export const PLAYER_WALK_FPS = (4 * PLAYER_MOVEMENT.walkSpeed) / PLAYER_WALK_CYCLE_PX;
+
+/**
+ * Player spritesheet geometry (public/assets/characters/player.png, built from
+ * art/reference/adventurer-8dir-sheet.png in the palette of
+ * art/reference/adventurer-sheet.png). Frames are 20x36 and the character is
+ * 33 px tall; the feet end at row 34 in every frame, with a soft shadow just
+ * below. Eight facings in FACINGS order, six frames each: idle, idle breathing,
+ * walk 1-4. Each facing uses one shared head in all its frames.
+ */
+export const PLAYER_FRAME = { width: 20, height: 36 } as const;
+export const PLAYER_FEET_ROW = 34;
+
+/**
+ * Collision box: just the feet, so the player can stand in front of tall
+ * things and walk behind roofs and tree tops.
+ */
+export const PLAYER_BODY = { width: 10, height: 6, offsetX: (PLAYER_FRAME.width - 10) / 2, offsetY: PLAYER_FEET_ROW - 6 } as const;

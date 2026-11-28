@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BUILDINGS } from '@/data/buildings';
 import type { PageId } from '@/data/pages';
 import { EventBus } from '@/game/systems/EventBus';
 import type { InteractionFocus, InteractionTriggered } from '@/game/interactions/types';
@@ -31,6 +32,8 @@ export function GameHud({ touch = false, mode }: { touch?: boolean; mode: Camera
 
   useGameEvent('interaction-focus', setFocus);
   useGameEvent('interaction-triggered', (trigger) => setActive((prev) => ({ ...trigger, seq: (prev?.seq ?? 0) + 1 })));
+  // Buildings: the game plays the walk-in animation, then the main page opens directly.
+  useGameEvent('building-entered', ({ building, x, y }) => openPage(BUILDINGS[building].pages[0], { x, y }));
 
   const isDialogueOpen = active !== null;
   const isLocked = isDialogueOpen || menu.isOpen;
@@ -52,8 +55,12 @@ export function GameHud({ touch = false, mode }: { touch?: boolean; mode: Camera
 
   const close = useCallback(() => setActive(null), []);
   // Return to the door/villager the visitor used when they come back.
-  const doorX = active?.x;
-  const handleOpenPage = useCallback((page: PageId) => openPage(page, doorX), [doorX, openPage]);
+  const returnX = active?.x;
+  const returnY = active?.y;
+  const handleOpenPage = useCallback(
+    (page: PageId) => openPage(page, returnX !== undefined && returnY !== undefined ? { x: returnX, y: returnY } : undefined),
+    [returnX, returnY, openPage],
+  );
 
   return (
     <div className="pointer-events-none absolute inset-0">

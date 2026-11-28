@@ -5,14 +5,13 @@
  * keeps every pixel-art texel the same size on screen.
  */
 
-/** Sky (world px) we accept above the village when a screen is taller than the world. */
-const SKY_HEADROOM = 40;
-/** Never zoom out so far that more than this much empty sky shows. */
-const MAX_SKY_HEADROOM = 200;
+/** Roughly how much of the village (world px) the gameplay zoom aims to show. */
+const TARGET_VIEW = { width: 480, height: 300 };
 /** Narrow (portrait) screens still see at least this many world px across. */
 const MIN_VISIBLE_WIDTH = 180;
-/** How many whole steps the visitor can zoom in past the gameplay zoom. */
+/** How many whole steps the visitor can zoom in past the gameplay zoom, and out. */
 const ZOOM_IN_STEPS = 3;
+const ZOOM_OUT_STEPS = 2;
 
 export interface ZoomLevels {
   /** Default gameplay zoom (whole number). */
@@ -24,31 +23,26 @@ export interface ZoomLevels {
   max: number;
 }
 
-export function computeZoomLevels(viewWidth: number, viewHeight: number, worldHeight: number): ZoomLevels {
+/**
+ * Zoom levels for a canvas of viewWidth x viewHeight over a world of
+ * worldWidth x worldHeight. No level ever shows more than the map, so the
+ * camera never reveals anything outside the village.
+ */
+export function computeZoomLevels(viewWidth: number, viewHeight: number, worldWidth: number, worldHeight: number): ZoomLevels {
   const w = Math.max(1, viewWidth);
   const h = Math.max(1, viewHeight);
-  // Smallest zoom that shows the village without much empty sky...
-  const byHeight = Math.ceil(h / (worldHeight + SKY_HEADROOM));
-  // ...but on narrow screens keep enough of the village visible side to side.
-  const byWidth = Math.floor(w / MIN_VISIBLE_WIDTH);
-  const gameplay = Math.max(1, Math.min(byHeight, byWidth));
-  const floor = Math.max(1, Math.ceil(h / (worldHeight + MAX_SKY_HEADROOM)));
-  const min = Math.min(gameplay, Math.max(floor, gameplay - 1));
+  // Smallest whole zoom at which the view still fits inside the map.
+  const fit = Math.max(1, Math.ceil(Math.max(w / worldWidth, h / worldHeight) - 1e-9));
+  const byArea = Math.round(Math.max(w / TARGET_VIEW.width, h / TARGET_VIEW.height));
+  // On narrow screens keep enough of the village visible side to side.
+  const byWidth = Math.max(1, Math.floor(w / MIN_VISIBLE_WIDTH));
+  const gameplay = Math.max(fit, Math.min(byArea, byWidth));
   return {
     gameplay,
     intro: Math.max(gameplay + 1, Math.round(gameplay * 1.75)),
-    min,
+    min: Math.max(fit, gameplay - ZOOM_OUT_STEPS),
     max: gameplay + ZOOM_IN_STEPS,
   };
-}
-
-/**
- * Top edge (world y, <= 0) of the camera bounds: when the screen shows more
- * world height than the village has at the minimum zoom, the extra is sky
- * above the village, never empty space below the ground.
- */
-export function cameraBoundsTop(viewHeight: number, minZoom: number, worldHeight: number): number {
-  return Math.min(0, worldHeight - Math.ceil(viewHeight / minZoom));
 }
 
 /** Next whole zoom level one wheel/pinch step in `direction` (+1 in, -1 out), clamped. */

@@ -1,17 +1,16 @@
 import type { InteractableKind } from './types';
 
 export interface InteractableKindConfig {
-  /** Max horizontal distance (px) between player centre and the interactable. */
+  /** Max distance (px) between the player's feet and the interaction point. */
   range: number;
-  /** Default height (px) above the surface where the prompt icon floats. */
+  /** Height (px) above the interaction point where the prompt icon floats. */
   promptHeight: number;
-  /** W / Up triggers it as well as E. */
-  acceptsUp: boolean;
 }
 
 export const INTERACTABLE_KINDS: Record<InteractableKind, InteractableKindConfig> = {
-  sign: { range: 16, promptHeight: 32, acceptsUp: false },
-  door: { range: 10, promptHeight: 30, acceptsUp: true },
-  building: { range: 12, promptHeight: 30, acceptsUp: true },
-  npc: { range: 16, promptHeight: 34, acceptsUp: false },
+  sign: { range: 20, promptHeight: 26 },
+  door: { range: 20, promptHeight: 24 },
+  building: { range: 20, promptHeight: 24 },
+  npc: { range: 22, promptHeight: 40 },
+  bench: { range: 18, promptHeight: 20 },
 };

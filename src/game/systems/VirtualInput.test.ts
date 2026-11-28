@@ -3,40 +3,32 @@ import { EventBus } from './EventBus';
 import type { InputState } from './KeyboardInput';
 import { VirtualInput } from './VirtualInput';
 
-const idle: InputState = { left: false, right: false, down: false, jumpHeld: false, jumpPressed: false, interactPressed: false, upPressed: false };
-const press = (buttons: Partial<{ left: boolean; right: boolean; jump: boolean }>) =>
-  EventBus.emit('ui-virtual-input', { left: false, right: false, jump: false, ...buttons });
+const idle: InputState = { left: false, right: false, up: false, down: false, interactPressed: false };
+const press = (buttons: Partial<{ left: boolean; right: boolean; up: boolean; down: boolean }>) =>
+  EventBus.emit('ui-virtual-input', { left: false, right: false, up: false, down: false, ...buttons });
 
-describe('VirtualInput (touch buttons → game input)', () => {
+describe('VirtualInput (touch pad -> game input)', () => {
   let input: VirtualInput;
   afterEach(() => input?.destroy());
 
-  it('passes keyboard input through untouched when no button is held', () => {
+  it('passes keyboard input through untouched when nothing is held', () => {
     input = new VirtualInput();
     const keys = { ...idle, left: true, interactPressed: true };
     expect(input.mergeInto(keys)).toEqual(keys);
   });
 
-  it('merges held direction buttons with the keyboard', () => {
+  it('merges held directions (including diagonals) with the keyboard', () => {
     input = new VirtualInput();
-    press({ right: true });
-    expect(input.mergeInto(idle)).toMatchObject({ right: true, left: false });
+    press({ right: true, up: true });
+    expect(input.mergeInto(idle)).toMatchObject({ right: true, up: true, left: false, down: false });
     expect(input.mergeInto({ ...idle, left: true })).toMatchObject({ right: true, left: true });
   });
 
-  it('reports a jump press exactly once, even for a tap shorter than a frame', () => {
+  it('releases when the pad is let go', () => {
     input = new VirtualInput();
-    press({ jump: true });
-    press({ jump: false }); // released before the next frame
-    expect(input.mergeInto(idle)).toMatchObject({ jumpPressed: true, jumpHeld: false });
-    expect(input.mergeInto(idle).jumpPressed).toBe(false);
-  });
-
-  it('holds jump while the button stays down (variable jump height)', () => {
-    input = new VirtualInput();
-    press({ jump: true });
-    expect(input.mergeInto(idle)).toMatchObject({ jumpPressed: true, jumpHeld: true });
-    expect(input.mergeInto(idle)).toMatchObject({ jumpPressed: false, jumpHeld: true });
+    press({ down: true });
+    press({});
+    expect(input.mergeInto(idle)).toEqual(idle);
   });
 
   it('stops listening when destroyed', () => {

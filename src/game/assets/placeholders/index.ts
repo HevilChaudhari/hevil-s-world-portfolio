@@ -1,14 +1,23 @@
 import type Phaser from 'phaser';
 import { TEXTURE_KEYS, type TextureKey } from '../../config/assetKeys';
 import type { Painter } from './types';
-import { paintTileset } from './tileset';
-import { paintClouds, paintHills, paintMountainsFar, paintMountainsNear } from './backdrop';
-import { paintBush, paintFence, paintFlowerRed, paintFlowerYellow, paintPine, paintRock, paintTree, paintTuft } from './scenery';
-import { paintCottage, paintWindmill, paintWindmillBlades } from './buildings';
-import { paintCastle, paintForge, paintHome, paintLab, paintLibrary, paintVlog, paintWorkshop } from './landmarks';
+import { paintVillageTiles } from './villageTiles';
+import { PROP_PAINTERS } from './topdownProps';
+import { castle, forge, home, lab, library, vlog, workshop } from './topdownBuildings';
 import { paintPlayer } from './player';
-import { paintNpcGuide, paintNpcLibrarian, paintNpcQaEngineer, paintNpcVideoCreator, paintNpcWorkshopKeeper } from './npcs';
+import { VILLAGER_PAINTERS } from './npcs';
+import { paintBall, paintFishingRod } from './fishingRod';
+import { animalPainter } from './animals';
+import { paintDust, paintSplash } from './effects';
+import { paintBanana, paintBananaPeel, paintLeaves, paintStar, rolePropPainter } from './villageFx';
+import { gradedGraphics } from './colorGrade';
 import { paintBarrel, paintCrate, paintPromptKey, paintSignpost } from './objects';
+
+const prop = (type: keyof typeof PROP_PAINTERS): Painter => {
+  const painter = PROP_PAINTERS[type];
+  if (!painter) throw new Error(`No painter for prop "${type}"`);
+  return painter;
+};
 
 /**
  * TEMPORARY PLACEHOLDER ART
@@ -18,46 +27,64 @@ import { paintBarrel, paintCrate, paintPromptKey, paintSignpost } from './object
  * (see IMAGE_ASSETS / SPRITESHEET_ASSETS in config/assetKeys.ts).
  */
 const PAINTERS: Record<TextureKey, Painter> = {
-  [TEXTURE_KEYS.tileset]: paintTileset,
-  [TEXTURE_KEYS.mountainsFar]: paintMountainsFar,
-  [TEXTURE_KEYS.mountainsNear]: paintMountainsNear,
-  [TEXTURE_KEYS.clouds]: paintClouds,
-  [TEXTURE_KEYS.hills]: paintHills,
-  [TEXTURE_KEYS.tree]: paintTree,
-  [TEXTURE_KEYS.pine]: paintPine,
-  [TEXTURE_KEYS.bush]: paintBush,
-  [TEXTURE_KEYS.rock]: paintRock,
-  [TEXTURE_KEYS.fence]: paintFence,
-  [TEXTURE_KEYS.tuft]: paintTuft,
-  [TEXTURE_KEYS.flowerRed]: paintFlowerRed,
-  [TEXTURE_KEYS.flowerYellow]: paintFlowerYellow,
-  [TEXTURE_KEYS.cottage]: paintCottage,
-  [TEXTURE_KEYS.windmill]: paintWindmill,
-  [TEXTURE_KEYS.windmillBlades]: paintWindmillBlades,
+  [TEXTURE_KEYS.villageTiles]: paintVillageTiles,
+  [TEXTURE_KEYS.propOak]: prop('oak'),
+  [TEXTURE_KEYS.propPine]: prop('pine'),
+  [TEXTURE_KEYS.propApple]: prop('apple'),
+  [TEXTURE_KEYS.propBush]: prop('bush'),
+  [TEXTURE_KEYS.propRock]: prop('rock'),
+  [TEXTURE_KEYS.propStump]: prop('stump'),
+  [TEXTURE_KEYS.propFountain]: prop('fountain'),
+  [TEXTURE_KEYS.propWell]: prop('well'),
+  [TEXTURE_KEYS.propBench]: prop('bench'),
+  [TEXTURE_KEYS.propLamp]: prop('lamp'),
+  [TEXTURE_KEYS.propStall]: prop('stall'),
+  [TEXTURE_KEYS.propHay]: prop('hay'),
+  [TEXTURE_KEYS.propScarecrow]: prop('scarecrow'),
+  [TEXTURE_KEYS.propBeehive]: prop('beehive'),
+  [TEXTURE_KEYS.propWaterwheel]: prop('waterwheel'),
+  [TEXTURE_KEYS.propCottage]: prop('cottage'),
   [TEXTURE_KEYS.signpost]: paintSignpost,
   [TEXTURE_KEYS.crate]: paintCrate,
   [TEXTURE_KEYS.barrel]: paintBarrel,
   [TEXTURE_KEYS.promptKey]: paintPromptKey,
-  [TEXTURE_KEYS.bldHome]: paintHome,
-  [TEXTURE_KEYS.bldWorkshop]: paintWorkshop,
-  [TEXTURE_KEYS.bldForge]: paintForge,
-  [TEXTURE_KEYS.bldLab]: paintLab,
-  [TEXTURE_KEYS.bldLibrary]: paintLibrary,
-  [TEXTURE_KEYS.bldVlog]: paintVlog,
-  [TEXTURE_KEYS.bldCastle]: paintCastle,
+  [TEXTURE_KEYS.bldHome]: home,
+  [TEXTURE_KEYS.bldWorkshop]: workshop,
+  [TEXTURE_KEYS.bldForge]: forge,
+  [TEXTURE_KEYS.bldLab]: lab,
+  [TEXTURE_KEYS.bldLibrary]: library,
+  [TEXTURE_KEYS.bldVlog]: vlog,
+  [TEXTURE_KEYS.bldCastle]: castle,
   [TEXTURE_KEYS.player]: paintPlayer,
-  [TEXTURE_KEYS.npcGuide]: paintNpcGuide,
-  [TEXTURE_KEYS.npcWorkshopKeeper]: paintNpcWorkshopKeeper,
-  [TEXTURE_KEYS.npcQaEngineer]: paintNpcQaEngineer,
-  [TEXTURE_KEYS.npcLibrarian]: paintNpcLibrarian,
-  [TEXTURE_KEYS.npcVideoCreator]: paintNpcVideoCreator,
+  ...VILLAGER_PAINTERS,
+  [TEXTURE_KEYS.fishingRod]: paintFishingRod,
+  [TEXTURE_KEYS.ball]: paintBall,
+  [TEXTURE_KEYS.animalChicken]: animalPainter('chicken'),
+  [TEXTURE_KEYS.animalDuck]: animalPainter('duck'),
+  [TEXTURE_KEYS.animalDog]: animalPainter('dog'),
+  [TEXTURE_KEYS.animalCat]: animalPainter('cat'),
+  [TEXTURE_KEYS.animalSheep]: animalPainter('sheep'),
+  [TEXTURE_KEYS.fxSplash]: paintSplash,
+  [TEXTURE_KEYS.fxDust]: paintDust,
+  [TEXTURE_KEYS.fxLeaf]: paintLeaves,
+  [TEXTURE_KEYS.fxStar]: paintStar,
+  [TEXTURE_KEYS.banana]: paintBanana,
+  [TEXTURE_KEYS.bananaPeel]: paintBananaPeel,
+  [TEXTURE_KEYS.roleGuide]: rolePropPainter('guide'),
+  [TEXTURE_KEYS.roleWorkshopKeeper]: rolePropPainter('workshopKeeper'),
+  [TEXTURE_KEYS.roleQaEngineer]: rolePropPainter('qaEngineer'),
+  [TEXTURE_KEYS.roleLibrarian]: rolePropPainter('librarian'),
+  [TEXTURE_KEYS.roleVideoCreator]: rolePropPainter('videoCreator'),
 };
 
-/** Paints a texture from a Painter (skipped if the key already exists) and slices frames. */
+/**
+ * Paints a texture from a Painter (skipped if the key already exists) and slices
+ * frames. Colours go through the village colour grade (colorGrade.ts).
+ */
 export function paintTexture(scene: Phaser.Scene, key: string, paint: Painter): void {
   if (scene.textures.exists(key)) return;
   const g = scene.make.graphics({}, false);
-  const result = paint(g);
+  const result = paint(gradedGraphics(g));
   g.generateTexture(key, result.width, result.height);
   g.destroy();
 

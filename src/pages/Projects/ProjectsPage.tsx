@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { ContentChecklist } from '@/components/projects/ContentChecklist';
 import { ProjectCard } from '@/components/projects/ProjectCard';
-import { Link } from 'react-router-dom';
-import { projectPath } from '@/app/routes';
-import { CATEGORY_LABELS, EXAMPLE_PROJECT_SLUG, PROJECTS } from '@/data/projects';
+import { CATEGORY_LABELS, PROJECTS, getProjects } from '@/data/projects';
+import { ExampleDataToggle } from '@/components/content/ExampleDataToggle';
+import { useExampleContent } from '@/hooks/useExampleContent';
 import type { ProjectCategory } from '@/types/project';
 import { missingProjectFields } from '@/utils/contentStatus';
 
@@ -12,12 +12,14 @@ type Filter = ProjectCategory | 'all';
 
 export default function ProjectsPage() {
   const [filter, setFilter] = useState<Filter>('all');
+  const example = useExampleContent();
+  const projects = getProjects(example);
 
   // Only offer categories that actually have projects.
-  const categories = useMemo(() => [...new Set(PROJECTS.map((p) => p.category))], []);
-  const visible = filter === 'all' ? PROJECTS : PROJECTS.filter((p) => p.category === filter);
+  const categories = useMemo(() => [...new Set(projects.map((p) => p.category))], [projects]);
+  const visible = filter === 'all' ? projects : projects.filter((p) => p.category === filter);
 
-  const incomplete = import.meta.env.DEV
+  const incomplete = import.meta.env.DEV && !example
     ? PROJECTS.map((p) => ({ title: p.title, missing: missingProjectFields(p).length })).filter((p) => p.missing > 0)
     : [];
 
@@ -25,20 +27,8 @@ export default function ProjectsPage() {
     <PageLayout pageId="projects">
       {import.meta.env.DEV && (
         <>
-          <ContentChecklist
-            title="Content status"
-            noun="project"
-            missing={incomplete.map((p) => `${p.title}: ${p.missing} fields missing`)}
-            file="src/data/projects.ts"
-          />
-          {EXAMPLE_PROJECT_SLUG && (
-            <p className="-mt-4 mb-8 text-sm text-[#3b5f86]">
-              Dev only:{' '}
-              <Link to={projectPath(EXAMPLE_PROJECT_SLUG)} className="font-bold underline">
-                preview a fully filled example project
-              </Link>
-            </p>
-          )}
+          <ExampleDataToggle active={example} />
+          {!example && <ContentChecklist title="Content status" noun="project" missing={incomplete.map((p) => `${p.title}: ${p.missing} fields missing`)} file="src/data/projects.ts" />}
         </>
       )}
 

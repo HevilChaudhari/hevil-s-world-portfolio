@@ -2,7 +2,8 @@ import type Phaser from 'phaser';
 import { px } from './placeholders/types';
 
 /**
- * Tiny 5px-tall pixel font for in-world signboards (A-Z, space, apostrophe, &).
+ * Tiny 5px-tall pixel font for in-world signboards, name tags and speech
+ * bubbles (A-Z, space and ' & . , ! ? -).
  * Drawn with rectangles, so it stays perfectly crisp at any integer zoom.
  */
 const GLYPHS: Record<string, readonly string[]> = {
@@ -35,6 +36,11 @@ const GLYPHS: Record<string, readonly string[]> = {
   "'": ['#', '#', '.', '.', '.'],
   '&': ['.#..', '#.#.', '.#..', '#.##', '.##.'],
   ' ': ['..', '..', '..', '..', '..'],
+  '.': ['.', '.', '.', '.', '#'],
+  ',': ['.', '.', '.', '#', '#'],
+  '!': ['#', '#', '#', '.', '#'],
+  '?': ['##.', '..#', '.#.', '...', '.#.'],
+  '-': ['..', '..', '##', '..', '..'],
 };
 
 export const FONT_HEIGHT = 5;
@@ -42,7 +48,7 @@ const LETTER_SPACING = 1;
 
 function glyph(char: string): readonly string[] {
   const g = GLYPHS[char];
-  if (!g) throw new Error(`pixelFont: unsupported character '${char}'. Use A-Z, space, ' or &.`);
+  if (!g) throw new Error(`pixelFont: unsupported character '${char}'. Use A-Z, space and ' & . , ! ? -.`);
   return g;
 }
 

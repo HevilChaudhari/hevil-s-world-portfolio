@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cameraBoundsTop, computeRenderScale, computeZoomLevels, scrollForAnchor, snapZoom, stepZoom } from './cameraZoom';
+import { computeRenderScale, computeZoomLevels, scrollForAnchor, snapZoom, stepZoom } from './cameraZoom';
 
-const WORLD_HEIGHT = 272;
+const WORLD = { width: 1152, height: 928 };
 
 describe('computeZoomLevels', () => {
-  it('picks whole zooms that show the village without much empty sky', () => {
+  it('picks whole zooms that show about 480x300 of the village', () => {
+    expect(computeZoomLevels(1920, 1000, WORLD.width, WORLD.height).gameplay).toBe(4);
+    expect(computeZoomLevels(1584, 805, WORLD.width, WORLD.height).gameplay).toBe(3);
     for (const [w, h] of [
       [1920, 1000],
       [1366, 650],
@@ -12,33 +14,35 @@ describe('computeZoomLevels', () => {
       [2560, 1300],
       [844, 390],
     ]) {
-      const levels = computeZoomLevels(w, h, WORLD_HEIGHT);
+      const levels = computeZoomLevels(w, h, WORLD.width, WORLD.height);
       expect(Number.isInteger(levels.gameplay)).toBe(true);
-      expect(h / levels.gameplay).toBeLessThanOrEqual(WORLD_HEIGHT + 40);
       expect(levels.intro).toBeGreaterThan(levels.gameplay);
       expect(levels.min).toBeLessThanOrEqual(levels.gameplay);
       expect(levels.max).toBeGreaterThan(levels.gameplay);
     }
-    expect(computeZoomLevels(1920, 1000, WORLD_HEIGHT).gameplay).toBe(4);
+  });
+
+  it('never zooms out far enough to show past the map edges', () => {
+    for (const [w, h] of [
+      [1920, 1000],
+      [2560, 1440],
+      [390, 844],
+    ]) {
+      const { min } = computeZoomLevels(w, h, WORLD.width, WORLD.height);
+      expect(w / min).toBeLessThanOrEqual(WORLD.width);
+      expect(h / min).toBeLessThanOrEqual(WORLD.height);
+    }
   });
 
   it('keeps enough of the village visible across on portrait phones', () => {
-    const levels = computeZoomLevels(390, 730, WORLD_HEIGHT);
+    const levels = computeZoomLevels(390, 730, WORLD.width, WORLD.height);
     expect(390 / levels.gameplay).toBeGreaterThanOrEqual(180);
-    expect(levels.gameplay).toBeGreaterThanOrEqual(1);
   });
 
   it('never returns a zoom below 1, even for an unmeasured canvas', () => {
-    const levels = computeZoomLevels(0, 0, WORLD_HEIGHT);
+    const levels = computeZoomLevels(0, 0, WORLD.width, WORLD.height);
     expect(levels.min).toBeGreaterThanOrEqual(1);
     expect(levels.gameplay).toBeGreaterThanOrEqual(1);
-  });
-});
-
-describe('cameraBoundsTop', () => {
-  it('adds sky above the village only when the view is taller than the world', () => {
-    expect(cameraBoundsTop(250, 1, WORLD_HEIGHT)).toBe(0);
-    expect(cameraBoundsTop(1000, 3, WORLD_HEIGHT)).toBe(WORLD_HEIGHT - 334);
   });
 });
 

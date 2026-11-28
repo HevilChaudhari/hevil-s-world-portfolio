@@ -42,7 +42,7 @@ export function BuildingDirectory({ onBeforeNavigate, onTravel, headingLevel: He
                     }}
                     className="group block py-0.5"
                   >
-                    <span className="font-semibold text-soil-dark underline decoration-2 underline-offset-2 group-hover:decoration-sunset">
+                    <span className="font-semibold text-soil-dark underline decoration-2 underline-offset-2 group-hover:decoration-grass">
                       {page.title}
                     </span>
                     <span className="block text-xs text-soil">{page.summary}</span>

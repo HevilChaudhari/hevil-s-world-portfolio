@@ -25,7 +25,8 @@ export function createGameConfig(parent: HTMLElement, size?: { width: number; he
     physics: {
       default: 'arcade',
       // Dev only: open http://localhost:5173/?debug to draw physics bodies.
-      arcade: { gravity: { x: 0, y: 900 }, debug: import.meta.env.DEV && new URLSearchParams(window.location.search).has('debug') },
+      // Top-down: no gravity.
+      arcade: { gravity: { x: 0, y: 0 }, debug: import.meta.env.DEV && new URLSearchParams(window.location.search).has('debug') },
     },
     // React owns the page; Phaser should not grab keyboard focus from other UI.
     // Two touch pointers (plus the mouse) so a pinch can zoom the camera.

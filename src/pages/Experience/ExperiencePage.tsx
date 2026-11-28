@@ -25,7 +25,7 @@ export default function ExperiencePage() {
           label="Work experience, newest first"
           items={entries.map((entry) => ({
             key: entry.id,
-            when: formatDateRange(entry.start, entry.end) ?? <span className="text-sunset">Dates to be added</span>,
+            when: formatDateRange(entry.start, entry.end) ?? <span className="text-grass-dark">Dates to be added</span>,
             content: <ExperienceCard entry={entry} />,
           }))}
         />

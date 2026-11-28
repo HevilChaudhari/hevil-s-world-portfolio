@@ -19,12 +19,12 @@ export function useSiteNavigation() {
   const { pathname } = useLocation();
 
   /**
-   * Open a page. Coming back to the village puts the player at `fromX` (the
-   * door or villager used) or, without it, at the page's building.
+   * Open a page. Coming back to the village puts the player at `from` (in front
+   * of the door or villager used) or, without it, at the page's building.
    */
   const openPage = useCallback(
-    (page: PageId, fromX?: number) => {
-      saveReturnPoint({ building: getPage(page).building, x: fromX });
+    (page: PageId, from?: { x: number; y: number }) => {
+      saveReturnPoint({ building: getPage(page).building, x: from?.x, y: from?.y });
       go(getPage(page).path);
     },
     [go],

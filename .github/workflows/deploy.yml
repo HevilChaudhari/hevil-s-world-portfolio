@@ -47,7 +47,7 @@ jobs:
           # The website shell must not download Phaser up front.
           if grep -q 'phaser-' dist/index.html; then echo "index.html references the Phaser chunk"; exit 1; fi
           # Development-only example content must never ship.
-          if grep -rq 'dev preview' dist/assets; then echo "Development fixtures found in dist/"; exit 1; fi
+          if grep -rqiE 'dev preview|\(demo\)|lorem ipsum' dist/assets; then echo "Development fixtures found in dist/"; exit 1; fi
           test -f dist/404.html
 
       - uses: actions/upload-pages-artifact@v5

@@ -1,5 +1,5 @@
 import { NOT_APPLICABLE, type Project, type ProjectCategory } from '@/types/project';
-import { EXAMPLE_PROJECT } from './examples/exampleProject';
+import { EXAMPLE_PROJECT, exampleProjects } from './examples/exampleProject';
 
 /**
  * PORTFOLIO PROJECTS
@@ -95,9 +95,12 @@ export const CATEGORY_LABELS: Record<ProjectCategory, string> = {
   '3d': '3D & cinematics',
 };
 
-/** Finds a project by slug. In development, also serves the example project (never in production). */
+/** Finds a project by slug. In development, also serves the demo projects (never in production). */
 export const getProject = (slug: string): Project | undefined =>
-  PROJECTS.find((p) => p.slug === slug) ?? (import.meta.env.DEV && slug === EXAMPLE_PROJECT.slug ? EXAMPLE_PROJECT : undefined);
+  PROJECTS.find((p) => p.slug === slug) ?? (import.meta.env.DEV ? exampleProjects().find((p) => p.slug === slug) : undefined);
+
+/** All real projects or, on the dev server with ?example (#/projects?example), the lorem ipsum demo projects. */
+export const getProjects = (example: boolean): readonly Project[] => (import.meta.env.DEV && example ? exampleProjects() : PROJECTS);
 
 /** Dev-only slug of the fully filled example project. */
 export const EXAMPLE_PROJECT_SLUG = import.meta.env.DEV ? EXAMPLE_PROJECT.slug : null;

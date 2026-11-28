@@ -18,6 +18,8 @@ export interface GameEventMap {
   'interaction-focus': InteractionFocus | null;
   /** The player interacted with something. */
   'interaction-triggered': InteractionTriggered;
+  /** The player walked in through a building's door: open its main page. x/y = where to reappear. */
+  'building-entered': { building: BuildingId; x: number; y: number };
   /** Camera / presentation state changed (intro, reveal, follow, panned...). */
   'camera-mode': CameraMode;
   /** Intro circle position on the canvas (sent while in intro, and on resize). */

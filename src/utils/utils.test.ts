@@ -70,15 +70,20 @@ describe('village return point (sessionStorage)', () => {
 
   it('round-trips a building and door position', async () => {
     const { readReturnPoint, saveReturnPoint } = await import('./villageReturn');
-    saveReturnPoint({ building: 'castle', x: 3016 });
-    expect(readReturnPoint()).toEqual({ building: 'castle', x: 3016 });
+    saveReturnPoint({ building: 'castle', x: 584, y: 220 });
+    expect(readReturnPoint()).toEqual({ building: 'castle', x: 584, y: 220 });
+    saveReturnPoint({ building: 'castle' });
+    expect(readReturnPoint()).toEqual({ building: 'castle' });
   });
 
   it('ignores corrupt or invalid values', async () => {
     const { readReturnPoint } = await import('./villageReturn');
     sessionStorage.setItem('hevils-world:village-return', '{not json');
     expect(readReturnPoint()).toBeNull();
-    sessionStorage.setItem('hevils-world:village-return', JSON.stringify({ building: 'castle', x: 'far' }));
-    expect(readReturnPoint()).toEqual({ building: 'castle', x: undefined });
+    sessionStorage.setItem('hevils-world:village-return', JSON.stringify({ building: 'castle', x: 'far', y: 10 }));
+    expect(readReturnPoint()).toEqual({ building: 'castle' });
+    // Saved by the old side-scrolling village (x only): fall back to the door.
+    sessionStorage.setItem('hevils-world:village-return', JSON.stringify({ building: 'castle', x: 3016 }));
+    expect(readReturnPoint()).toEqual({ building: 'castle' });
   });
 });

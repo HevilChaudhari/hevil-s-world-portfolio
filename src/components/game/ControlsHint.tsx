@@ -1,6 +1,5 @@
 const CONTROLS: { keys: string[]; action: string }[] = [
-  { keys: ['A', 'D'], action: 'Move' },
-  { keys: ['W', 'Space'], action: 'Jump' },
+  { keys: ['W', 'A', 'S', 'D'], action: 'Move' },
   { keys: ['E'], action: 'Interact' },
   { keys: ['Drag'], action: 'Explore' },
   { keys: ['Wheel'], action: 'Zoom' },

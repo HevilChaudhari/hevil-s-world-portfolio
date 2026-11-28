@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { ReturnPoint } from '@/utils/villageReturn';
 import { createGameConfig } from './config/gameConfig';
 import { REGISTRY_KEYS } from './config/constants';
+import { TEXTURE_KEYS } from './config/assetKeys';
 
 export interface CreateGameOptions {
   reducedMotion: boolean;
@@ -17,6 +18,8 @@ declare global {
   interface Window {
     /** Dev builds only: the running game, for debugging and automated browser checks. */
     __HEVIL_GAME__?: Phaser.Game;
+    /** Dev builds only: downloads the generated tileset as village-tiles.png (for editing the map in Tiled). */
+    __HEVIL_EXPORT_TILESET__?: () => void;
   }
 }
 
@@ -31,6 +34,11 @@ export function createGame(parent: HTMLElement, options: CreateGameOptions): Pha
 
   if (import.meta.env.DEV) {
     window.__HEVIL_GAME__ = game;
+    window.__HEVIL_EXPORT_TILESET__ = () => {
+      const url = game.textures.getBase64(TEXTURE_KEYS.villageTiles);
+      const link = Object.assign(document.createElement('a'), { href: String(url), download: 'village-tiles.png' });
+      link.click();
+    };
     game.events.once(Phaser.Core.Events.DESTROY, () => {
       if (window.__HEVIL_GAME__ === game) delete window.__HEVIL_GAME__;
     });

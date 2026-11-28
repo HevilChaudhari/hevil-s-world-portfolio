@@ -1,40 +1,45 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { EventBus } from '@/game/systems/EventBus';
-import type { VirtualButtons } from '@/game/systems/VirtualInput';
+import { RELEASED_BUTTONS, type VirtualButtons } from '@/game/systems/VirtualInput';
 import type { InteractionFocus } from '@/game/interactions/types';
 import { useGameEvent } from '@/hooks/useGameEvent';
 
-type Direction = 'left' | 'right';
+const same = (a: VirtualButtons, b: VirtualButtons) => a.left === b.left && a.right === b.right && a.up === b.up && a.down === b.down;
 
-const RELEASED: VirtualButtons = { left: false, right: false, jump: false };
-const same = (a: VirtualButtons, b: VirtualButtons) => a.left === b.left && a.right === b.right && a.jump === b.jump;
+/** Share of the pad's radius a finger must move from the centre before a direction counts. */
+const DEAD_ZONE = 0.3;
 
-const padButton = (pressed: boolean) =>
-  `flex h-14 w-14 items-center justify-center pixel-border text-xl ${pressed ? 'translate-y-0.5 bg-wheat' : 'bg-parchment/85'}`;
+/** Directions for a finger at (clientX, clientY) over the pad element (diagonals allowed). */
+function directionsAt(el: HTMLElement, clientX: number, clientY: number): VirtualButtons {
+  const r = el.getBoundingClientRect();
+  const dx = (clientX - (r.left + r.width / 2)) / (r.width / 2);
+  const dy = (clientY - (r.top + r.height / 2)) / (r.height / 2);
+  return { left: dx < -DEAD_ZONE, right: dx > DEAD_ZONE, up: dy < -DEAD_ZONE, down: dy > DEAD_ZONE };
+}
+
+const arrow = (pressed: boolean) =>
+  `absolute flex h-11 w-11 items-center justify-center pixel-border text-lg ${pressed ? 'translate-y-0.5 bg-wheat' : 'bg-parchment/85'}`;
 
 /**
- * On-screen controls for touch screens: a left/right pad, Jump and Use.
- * Movement is sent to the game as `ui-virtual-input` (merged with the keyboard
- * there); Use sends the existing `ui-interact-request`. Multi-touch works, and
- * a finger can slide between left and right without lifting.
+ * On-screen controls for touch screens: a direction pad (slide a finger around
+ * it, diagonals included) and Use. Movement is sent to the game as
+ * `ui-virtual-input` (merged with the keyboard there); Use sends the existing
+ * `ui-interact-request`.
  *
- * Every button is released whenever a panel opens, the page loses focus, or
- * the controls unmount, so the player can never keep walking on its own.
+ * Everything is released whenever a panel opens, the page loses focus, or the
+ * controls unmount, so the player can never keep walking on its own.
  */
 export function TouchControls() {
   const [locked, setLocked] = useState(false);
   const [focus, setFocus] = useState<InteractionFocus | null>(null);
-  const [pressed, setPressed] = useState<VirtualButtons>(RELEASED);
-  const current = useRef<VirtualButtons>(RELEASED);
-  const padPointers = useRef(new Map<number, Direction>());
-  const jumpPointers = useRef(new Set<number>());
+  const [pressed, setPressed] = useState<VirtualButtons>(RELEASED_BUTTONS);
+  const current = useRef<VirtualButtons>(RELEASED_BUTTONS);
+  const padPointer = useRef<number | null>(null);
 
   useGameEvent('ui-modal-changed', ({ open }) => setLocked(open));
   useGameEvent('interaction-focus', setFocus);
 
-  const sync = useCallback(() => {
-    const dirs = [...padPointers.current.values()];
-    const next = { left: dirs.includes('left'), right: dirs.includes('right'), jump: jumpPointers.current.size > 0 };
+  const send = useCallback((next: VirtualButtons) => {
     if (same(next, current.current)) return;
     current.current = next;
     setPressed(next);
@@ -42,10 +47,9 @@ export function TouchControls() {
   }, []);
 
   const releaseAll = useCallback(() => {
-    padPointers.current.clear();
-    jumpPointers.current.clear();
-    sync();
-  }, [sync]);
+    padPointer.current = null;
+    send(RELEASED_BUTTONS);
+  }, [send]);
 
   // Opening a dialogue or the menu hides the controls: let go of everything.
   useEffect(() => {
@@ -65,34 +69,18 @@ export function TouchControls() {
     };
   }, [releaseAll]);
 
-  const directionAt = (el: HTMLElement, clientX: number): Direction => {
-    const r = el.getBoundingClientRect();
-    return clientX < r.left + r.width / 2 ? 'left' : 'right';
-  };
-
   const onPadDown = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    padPointers.current.set(e.pointerId, directionAt(e.currentTarget, e.clientX));
-    sync();
+    padPointer.current = e.pointerId;
+    send(directionsAt(e.currentTarget, e.clientX, e.clientY));
   };
   const onPadMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (!padPointers.current.has(e.pointerId)) return;
-    padPointers.current.set(e.pointerId, directionAt(e.currentTarget, e.clientX));
-    sync();
+    if (padPointer.current !== e.pointerId) return;
+    send(directionsAt(e.currentTarget, e.clientX, e.clientY));
   };
   const onPadEnd = (e: PointerEvent<HTMLDivElement>) => {
-    if (padPointers.current.delete(e.pointerId)) sync();
-  };
-
-  const onJumpDown = (e: PointerEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
-    jumpPointers.current.add(e.pointerId);
-    sync();
-  };
-  const onJumpEnd = (e: PointerEvent<HTMLDivElement>) => {
-    if (jumpPointers.current.delete(e.pointerId)) sync();
+    if (padPointer.current === e.pointerId) releaseAll();
   };
 
   if (locked) return null;
@@ -102,44 +90,36 @@ export function TouchControls() {
       className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex select-none items-end justify-between pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] text-soil-dark [-webkit-touch-callout:none]"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Movement pad. Hidden from assistive tech: the site menu is the accessible way around. */}
+      {/* Direction pad. Hidden from assistive tech: the site menu is the accessible way around. */}
       <div
         aria-hidden="true"
-        className="pointer-events-auto flex touch-none gap-3 p-1"
+        className="pointer-events-auto relative h-36 w-36 touch-none"
         onPointerDown={onPadDown}
         onPointerMove={onPadMove}
         onPointerUp={onPadEnd}
         onPointerCancel={onPadEnd}
         onLostPointerCapture={onPadEnd}
       >
-        <span className={padButton(pressed.left)}>◀</span>
-        <span className={padButton(pressed.right)}>▶</span>
+        <span className="absolute inset-[30%] rounded-full bg-night/30" />
+        <span className={`${arrow(pressed.up)} left-1/2 top-0 -translate-x-1/2`}>▲</span>
+        <span className={`${arrow(pressed.down)} bottom-0 left-1/2 -translate-x-1/2`}>▼</span>
+        <span className={`${arrow(pressed.left)} left-0 top-1/2 -translate-y-1/2`}>◀</span>
+        <span className={`${arrow(pressed.right)} right-0 top-1/2 -translate-y-1/2`}>▶</span>
       </div>
 
-      <div className="pointer-events-auto flex items-end gap-3 p-1">
+      <div className="pointer-events-auto p-1">
         <button
           type="button"
           onClick={() => EventBus.emit('ui-interact-request', null)}
           disabled={!focus}
           aria-label={focus ? `Use: ${focus.label}` : 'Use (nothing nearby)'}
-          className="flex h-14 w-14 touch-manipulation flex-col items-center justify-center bg-parchment/85 font-pixel text-xs font-bold pixel-border enabled:active:translate-y-0.5 enabled:active:bg-wheat disabled:opacity-45"
+          className="flex h-16 w-16 touch-manipulation flex-col items-center justify-center bg-meadow/90 font-pixel text-xs font-bold pixel-border enabled:active:translate-y-0.5 enabled:active:bg-wheat disabled:opacity-45"
         >
           <span aria-hidden="true" className="text-lg leading-none">
             ●
           </span>
           Use
         </button>
-        <div
-          aria-hidden="true"
-          className={`flex h-16 w-16 touch-none flex-col items-center justify-center font-pixel text-xs font-bold pixel-border ${pressed.jump ? 'translate-y-0.5 bg-wheat' : 'bg-meadow/90'}`}
-          onPointerDown={onJumpDown}
-          onPointerUp={onJumpEnd}
-          onPointerCancel={onJumpEnd}
-          onLostPointerCapture={onJumpEnd}
-        >
-          <span className="text-lg leading-none">▲</span>
-          Jump
-        </div>
       </div>
     </div>
   );

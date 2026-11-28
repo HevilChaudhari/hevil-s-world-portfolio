@@ -29,29 +29,28 @@ Everything needed to change the village, its content and its art. For setup and 
 | `npm run test` | Unit tests (Vitest), once |
 | `npm run test:watch` | Unit tests, re-running on change |
 | `npm run check` | Type-check, lint, unit tests and build in one go |
+| `npm run map:generate` | Regenerate `public/assets/maps/village.json` from `scripts/generateVillageMap.ts` (**overwrites Tiled edits**) |
 
 Dev-only helpers:
 
 - `http://localhost:5173/?debug` draws physics bodies and collision boxes.
 - `window.__HEVIL_GAME__` exposes the running Phaser game in the browser console (dev server only, stripped from production builds).
+- `window.__HEVIL_EXPORT_TILESET__()` downloads the generated tileset as `village-tiles.png`, so the map can be opened in Tiled (dev server only).
 - `#/projects/example-project` shows a fully filled, fictional project page, and "Dev only" checklists list missing project fields. Neither appears in production builds.
-- Add `?example` to the Test Cases, Vlogs, Resume, Experience or About page (e.g. `#/resume?example`) to preview it filled with fictional data from `src/data/examples/`. A "Dev only" bar on each page toggles it. Production builds ignore the parameter and never include the fixtures.
+- Add `?example` to the Projects, Test Cases, Vlogs, Resume, Experience or About page (e.g. `#/resume?example`) to preview it filled with lorem ipsum demo content from `src/data/examples/` (the words in brackets say what belongs in each field; the Projects demo has four projects whose detail pages work too). A "Dev only" bar on each page toggles it. Production builds ignore the parameter and never include the fixtures.
 
 ## Controls
 
 | Key | Action |
 |---|---|
-| A / ← | Walk left |
-| D / → | Walk right |
-| W / ↑ / Space | Jump (hold for a higher jump) |
-| E | Talk to a villager, read a sign, enter a building (the on-screen prompt can also be clicked or tapped) |
-| W / ↑ at a door | Enter instead of jumping (Space always jumps) |
+| W A S D / arrow keys | Walk (diagonals too) |
+| E / Space | Talk to a villager, read a sign, enter a building you're facing (the on-screen prompt can also be clicked or tapped) |
 | Mouse drag | Move the camera (follow pauses; **Focus on player** glides back and resumes it) |
 | Mouse wheel | Zoom in/out in whole steps (about the pointer while exploring, about the player while following) |
 | Esc | Open the site menu (every page plus fast travel); Esc again closes it |
 | In dialogue | E / Enter / Space: skip typing, then select · ↑↓ or W/S: move · 1-9: pick a choice · Esc: close |
 
-**Touch screens** (phones, tablets, or any device once the screen is touched) get on-screen controls instead of the keyboard legend: ◀ ▶ to walk (slide a finger between them without lifting), **Jump** (hold for a higher jump), and **Use** to talk, read or enter (enabled when something is in range; the prompt above it can be tapped too). In dialogue, tap the text to skip typing and tap a choice. One finger dragged on the village moves the camera and two fingers pinch-zoom; the controls float over the bottom of the screen. Keyboards keep working alongside touch.
+**Touch screens** (phones, tablets, or any device once the screen is touched) get on-screen controls instead of the keyboard legend: a direction pad (slide a finger around it; diagonals work) and **Use** to talk, read or enter (enabled when something is in range; the prompt above it can be tapped too). In dialogue, tap the text to skip typing and tap a choice. One finger dragged on the village moves the camera and two fingers pinch-zoom; the controls float over the bottom of the screen. Keyboards keep working alongside touch.
 
 **Opening and camera:** the first time the village is shown per page load, it starts dark with a lit circle around the player ("click/tap to enter", or Enter/Space). Entering grows the circle past the screen edges while the camera zooms out (instant under reduced motion); coming back from a page skips it. The village is full-screen (the site header is hidden there; the in-game **Menu** button and Esc open the site menu). Zoom levels per screen size are in `src/game/camera/cameraZoom.ts`; the state machine (intro, revealing, gameplay, panned, focusing) is `src/game/camera/CameraDirector.ts`.
 
@@ -74,18 +73,23 @@ Dev-only helpers:
 
 ## Editing the village
 
-The level lives in `src/game/maps/villageMap.ts`:
+The village is a top-down **Tiled map**: `public/assets/maps/village.json` (72 x 58 tiles of 16 px). The game reads it with `src/game/maps/topdown/villageMap.ts`, and `src/game/maps/topdown/villageMap.test.ts` checks it on every `npm run test`.
 
-- **`terrain`**: column ranges with a surface (`grass`, `path`, `stone`, `bridge`, `stream`) and an optional `elevation` in tiles. Ranges must cover every column exactly once; otherwise the game throws an error naming the bad segment.
-- **`decorations`**: scenery placed on a column (`tree`, `pine`, `bush`, `rock`, `fence`, `tuft`, `flowerRed`, `flowerYellow`, `cottage`, and the solid obstacles `crate` and `barrel`). Decorations sit on the surface automatically, including on hills.
-- **`backdropProps`**: windmills in the distant hills.
-- **`buildings`**: the seven portfolio buildings: door column (`col`) and name-board column (`signCol`).
-- **`npcs`**: villagers and the column they stand on.
-- **`interactables`**: signposts and cottage doors, each with an `id`, a `col`, the prompt `label` and the `dialogue` it opens.
+**Editing in Tiled:** run the dev server, call `__HEVIL_EXPORT_TILESET__()` in the browser console, and save `village-tiles.png` next to `village.json`. Open the JSON in Tiled, edit, and save it as JSON (keep the embedded tileset named `village`). The PNG is only for the editor; the game draws its own tileset unless you register a real one (see *Replacing placeholder art*).
 
-Only the ground, the world edges and solid obstacles block the player. Houses, trees and fences are background the player walks in front of; buildings are entered through their door.
+- **Tile layers:** `ground` (grass, soil, paths, water, bridges), `details` (flowers, crops, reeds; no collision) and `obstacles` (forest edge, fences). Tile ids are listed in `src/game/maps/topdown/tileIndex.ts`. Paths, water and forest are autotiles: 16 variants per terrain, chosen by which neighbours are the same terrain (N = 1, E = 2, S = 4, W = 8). Tiles with the `collides` property block the player (water, forest, fences).
+- **Object layers** (point objects):
+  - `spawn`: where a new visit starts (player's feet).
+  - `buildings`: property `building` (a building id); the point is the bottom centre of the door.
+  - `npcs`: properties `npc` (a villager id) and `facing` (`down`, `left`, `right`, `up`, `down-left`, `down-right`, `up-left`, `up-right`); the point is the villager's feet.
+  - `interactables`: signposts and cottage doors, with properties `kind` (`sign` or `door`), `label` (the prompt) and `dialogue`; the object name is its id.
+  - `props`: property `type`: `oak`, `pine`, `apple`, `bush`, `rock`, `stump`, `fountain`, `well`, `bench`, `lamp`, `stall`, `crate`, `barrel`, `hay`, `scarecrow`, `beehive`, `waterwheel`, `cottage`. The point is the bottom centre of the sprite.
+- **Collision:** colliding tiles, plus a solid box at the base of every building, prop, villager and signpost (sizes in `src/game/world/footprints.ts`). Everything that stands is drawn in order of its base, so the player walks behind roofs and tree tops and in front of what is above them.
+- **Tests** fail if a building or villager is missing or duplicated, a dialogue doesn't exist, the spawn is blocked, or any door, villager or sign can't be reached on foot from the spawn.
 
-Player speed and jump feel are tuned in `src/game/config/playerConfig.ts`.
+`scripts/generateVillageMap.ts` produced the first version of the map (`npm run map:generate`). Re-running it overwrites changes made in Tiled.
+
+Player speed and acceleration are tuned in `src/game/config/playerConfig.ts`. The previous side-scrolling village is preserved in git (tag `legacy-side-scroller`, branch `archive/side-scroller`).
 
 ## Editing content
 
@@ -149,25 +153,27 @@ All art is currently generated in code (`src/game/assets/placeholders/`). To swa
    // single image
    IMAGE_ASSETS: [{ key: TEXTURE_KEYS.tree, path: 'assets/environment/tree.png' }]
    // spritesheet
-   SPRITESHEET_ASSETS: [{ key: TEXTURE_KEYS.player, path: 'assets/characters/player.png', frameWidth: 16, frameHeight: 24 }]
+   SPRITESHEET_ASSETS: [{ key: TEXTURE_KEYS.npcGuide, path: 'assets/characters/npc-guide.png', frameWidth: 16, frameHeight: 24 }]
    ```
 3. The placeholder for that key is skipped automatically. If the file fails to load, the placeholder is used and a warning is logged.
 
-Keep the placeholder's size and layout:
+Keep the placeholder's size and layout. Sizes of everything standing in the village are in `src/game/world/footprints.ts`; a unit test checks the placeholder painters against them.
 
 | Asset | Key | Size / layout |
 |---|---|---|
-| Terrain tileset | `tileset` | One row of 16x16 tiles in this order: grass, dirt, cobblestone path, mossy stone top, stone, bridge, water surface, deep water (see `src/game/maps/tiles.ts`) |
-| Player | `player` | 8 frames of 16x24, facing right: idle ×2, walk ×4, jump, fall |
-| Mountains / hills / clouds | `mountainsFar`, `mountainsNear`, `hills`, `clouds` | 480 px wide, must tile seamlessly left to right |
-| Cottage | `cottage` | 64x56, anchored bottom-centre |
-| Windmill | `windmill`, `windmillBlades` | 32x72 tower; 56x56 sails rotated around their centre |
-| Trees and scenery | `tree`, `pine`, `bush`, `rock`, `fence`, `tuft`, flowers | Any size, anchored bottom-centre (fence: 16 px wide, tiles) |
+| Village tileset | `villageTiles` | 256x96: 16 x 6 tiles of 16x16, ids in `src/game/maps/topdown/tileIndex.ts` (row 0 ground and details, rows 1-4 path / water / water frame 2 / forest autotiles, row 5 crops, water plants, fences and the four inner riverbank corners) |
+| Player | `player` | **Real art**: `public/assets/characters/player.png`, built from `art/reference/adventurer-8dir-sheet.png` (poses) in the palette of `art/reference/adventurer-sheet.png` (appearance). 48 frames of 20x36 in one row: six per facing in the order down, left, right, up, down-left, down-right, up-left, up-right; each block is idle, idle breathing (upper body 1 px lower), walk 1-4. The character is 33 px tall and every frame's feet end at row 34 (`PLAYER_FEET_ROW`, tested), with a soft shadow below. Each facing uses one shared head in all six frames, so the face never changes while walking |
+| Villagers | `npcGuide`, `npcWorkshopKeeper`, `npcQaEngineer`, `npcLibrarian`, `npcVideoCreator` (talk to them) and the ambient `npcFarmer`, `npcTraveller`, `npcGrandma`, `npcPostman`, `npcFisher`, `npcFisherKid`, `npcKidRed`, `npcKidBlue`, `npcKidGreen` | Painted by the paper-doll painter `src/game/assets/placeholders/villager.ts` from a look in `npcs.ts` (build adult/kid, hair, hat, outfit, accessories). Same layout as the player: 48 frames of 22x36, six per facing (idle, breathing, walk 1-4) in `FACINGS` order; ground line at row 35 (`VILLAGER_FEET_ROW`). Frame 0 is the dialogue portrait. Tests check that every frame stands on the same row and that the face never changes within a facing |
+| Name tags / speech bubbles | `name-tag-<name>`, `speech-<text>` | Generated from text with the pixel font (A-Z, space and ' & . , ! ? -); ambient villagers' names and lines live in `src/game/world/ambientVillagers.ts` |
+| Animals | `animalChicken`, `animalDuck`, `animalDog`, `animalCat`, `animalSheep` | `src/game/assets/placeholders/animals.ts`: side view facing right (flipped for left), frames per `ANIMAL_SHEETS` (walk ×2 plus poses: peck, dip, sit, sleep, graze), standing on the bottom row |
+| Effects | `fxSplash`, `fxDust` | 3 frames each (`effects.ts`), anchored bottom-centre |
+| Fishing rod | `fishingRod` | 6 frames of 32x48: facing down float ×2 and bite, then facing up; the angler's feet at (12, 24) |
+| Portfolio buildings | `bldHome`, `bldWorkshop`, `bldForge`, `bldLab`, `bldLibrary`, `bldVlog`, `bldCastle` | ¾ top-down view, anchored bottom-centre, **door centred on the bottom edge**. Home and Vlog 64x64, Workshop 80x64, Forge 72x64, Lab 80x72, Library 80x80, Castle 176x128 |
+| Props | `propOak`, `propPine`, `propApple`, `propBush`, `propRock`, `propStump`, `propWell`, `propBench`, `propLamp`, `propStall`, `propHay`, `propScarecrow`, `propBeehive`, `propCottage` | Anchored bottom-centre; sizes in `PROP_SIZES` |
+| Animated props | `propFountain` (3 frames of 48x40), `propWaterwheel` (2 frames of 32x32) | Frames side by side in one row |
 | Signpost | `signpost` | 18x22, anchored bottom-centre |
-| Obstacles | `crate`, `barrel` | 16x16 and 12x16; the physics body matches the image size |
+| Obstacles | `crate`, `barrel` | 16x16 and 12x16, anchored bottom-centre |
 | Interaction icon | `promptKey` | 11x12 "E" keycap floating above the focused object |
-| Portfolio buildings | `bldHome`, `bldWorkshop`, `bldForge`, `bldLab`, `bldLibrary`, `bldVlog`, `bldCastle` | Home/Forge/Lab/Vlog 80x64, Workshop 96x68, Library 96x80, Castle 160x112; anchored bottom-centre, **door horizontally centred**. If the door height changes, adjust `promptHeight` in `src/game/world/worldArt.ts` |
-| Villagers | `npcGuide`, `npcWorkshopKeeper`, `npcQaEngineer`, `npcLibrarian`, `npcVideoCreator` | 2 idle frames of 16x24, facing right; frame 0 is also the dialogue portrait |
 
 Building name boards are drawn from text with a built-in 5 px pixel font (`src/game/assets/pixelFont.ts`), so they update automatically when a building's `signLines` change.
 

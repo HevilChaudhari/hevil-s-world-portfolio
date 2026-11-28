@@ -1,7 +1,8 @@
 /**
- * Core game constants. GAME_WIDTH x GAME_HEIGHT is the design size: the 480 px
- * wide backdrop strips and the initial canvas. At runtime the canvas matches the
- * viewport and the camera zooms in whole steps (see camera/cameraZoom.ts).
+ * Core game constants. GAME_WIDTH x GAME_HEIGHT is the initial canvas size and
+ * roughly how much of the village the camera shows at gameplay zoom. At runtime
+ * the canvas matches the viewport and the camera zooms in whole steps (see
+ * camera/cameraZoom.ts).
  */
 export const GAME_WIDTH = 480;
 export const GAME_HEIGHT = 270;
@@ -17,22 +18,15 @@ export type SceneKey = (typeof SCENE_KEYS)[keyof typeof SCENE_KEYS];
 
 /** Render order, back to front. */
 export const DEPTH = {
-  sky: 0,
-  mountainsFar: 1,
-  mountainsNear: 2,
-  clouds: 3,
-  windmills: 4,
-  hills: 5,
-  water: 8,
-  buildings: 10,
-  decorBack: 15,
-  ground: 20,
-  obstacles: 25,
-  player: 30,
-  decorFront: 35,
-  prompt: 40,
+  ground: 0,
+  details: 1,
+  /** Forest edge and fences (tile layer). */
+  obstacles: 2,
+  /** Standing things (player, villagers, buildings, props): DEPTH.world + their base y, so lower on screen draws in front. */
+  world: 10,
+  prompt: 5000,
   /** Opening darkness / reveal circle, above everything in the world. */
-  overlay: 100,
+  overlay: 6000,
 } as const;
 
 /** Registry keys used to pass settings from React into the game. */

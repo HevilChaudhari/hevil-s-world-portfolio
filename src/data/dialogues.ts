@@ -45,15 +45,15 @@ export const DIALOGUES = {
   // ---------------------------------------------------------------- Signs
   'sign-welcome': narration(
     "Welcome to Hevil's World",
-    'Walk with A / D or the arrow keys, jump with W or Space, and press E to interact. Talk to the villagers or step into a building to explore Hevil\'s work.',
+    'Walk with W A S D or the arrow keys and press E to interact. Talk to the villagers or walk up to a building door to explore Hevil\'s work. Drag to look around; scroll to zoom.',
   ),
   'sign-bridge': narration(
     'Old River Bridge',
-    'The river runs down from the snowy mountains. The Knowledge Library waits on the far bank.',
+    'The river runs through the middle of the village. Cross here for the square, its fountain and the castle beyond.',
   ),
   'sign-east': narration(
     'Edge of the Village',
-    'The road ends here. The castle on the hill keeps the village\'s most important records.',
+    'The road ends here at the forest. The castle north of the square keeps the village\'s most important records.',
   ),
   'door-cottage': narration(
     'A quiet cottage',
@@ -113,7 +113,7 @@ export const DIALOGUES = {
       },
       controls: {
         speaker: 'guide',
-        text: 'Walk with A and D or the arrow keys, and jump with W or Space. Press E to talk to villagers or enter buildings; at a door, W or Up works too.',
+        text: 'Walk with W A S D or the arrow keys. Face a villager, sign or door and press E (or Space) to talk, read or go inside. Drag the village to look around, and scroll to zoom.',
         choices: [goto('Got it', 'start'), close('Thanks!')],
       },
     },

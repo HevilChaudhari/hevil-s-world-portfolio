@@ -35,7 +35,7 @@ export function VlogPlayer({ vlog, headingRef }: VlogPlayerProps) {
         </div>
       )}
       <div className="flex flex-col gap-3">
-        <p className="font-pixel text-xs font-bold uppercase tracking-wider text-sunset">Now playing</p>
+        <p className="font-pixel text-xs font-bold uppercase tracking-wider text-grass-dark">Now playing</p>
         <h2 id="now-playing-title" ref={headingRef} tabIndex={-1} className="scroll-mt-20 text-2xl font-bold leading-snug outline-none">
           {vlog.title}
         </h2>

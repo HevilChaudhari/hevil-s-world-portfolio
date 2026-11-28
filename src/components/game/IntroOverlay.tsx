@@ -74,7 +74,7 @@ export function IntroOverlay({ anchor, scale, leaving, touch }: IntroOverlayProp
             start();
           }}
           onKeyDown={(e) => {
-            // Phaser captures Space for jumping, which would swallow the button's own activation.
+            // Phaser captures Space (interact) with preventDefault, which would swallow the button's own activation.
             if (e.key === ' ') {
               e.preventDefault();
               start();

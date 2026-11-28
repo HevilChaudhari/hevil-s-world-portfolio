@@ -10,7 +10,7 @@ interface ComingSoonProps {
 export function ComingSoon({ sections }: ComingSoonProps) {
   return (
     <section aria-labelledby="coming-soon-title" className="bg-white p-6 pixel-border">
-      <p className="font-pixel text-xs font-bold uppercase tracking-widest text-sunset">Under construction</p>
+      <p className="font-pixel text-xs font-bold uppercase tracking-widest text-grass-dark">Under construction</p>
       <h2 id="coming-soon-title" className="mt-1 text-xl font-bold">
         This page is being prepared
       </h2>

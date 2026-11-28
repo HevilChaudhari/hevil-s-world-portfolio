@@ -1,38 +1,27 @@
 import Phaser from 'phaser';
 
-/** What the player wants to do this frame, independent of the input device. */
+/** Which ways the player wants to walk this frame, independent of the input device. */
 export interface MovementIntent {
   left: boolean;
   right: boolean;
+  up: boolean;
   down: boolean;
-  /** Jump key is currently held (for variable jump height). */
-  jumpHeld: boolean;
-  /** Jump key went down this frame. */
-  jumpPressed: boolean;
 }
 
 /** Movement plus one-shot action presses. */
 export interface InputState extends MovementIntent {
-  /** E went down this frame. */
+  /** E or Space went down this frame. */
   interactPressed: boolean;
-  /** W or Up went down this frame (contextual: enters doors instead of jumping). */
-  upPressed: boolean;
 }
 
-/** No input at all; used while a UI panel has focus. */
-export const NEUTRAL_INTENT: Readonly<MovementIntent> = {
-  left: false,
-  right: false,
-  down: false,
-  jumpHeld: false,
-  jumpPressed: false,
-};
+/** No input at all; used while a UI panel has focus or during the intro. */
+export const NEUTRAL_INTENT: Readonly<MovementIntent> = { left: false, right: false, up: false, down: false };
 
 const KeyCodes = Phaser.Input.Keyboard.KeyCodes;
-type KeyName = 'left' | 'a' | 'right' | 'd' | 'up' | 'w' | 'space' | 'down' | 's' | 'e';
+type KeyName = 'left' | 'a' | 'right' | 'd' | 'up' | 'w' | 'down' | 's' | 'e' | 'space';
 
 /**
- * Maps WASD, arrow keys, Space and E to an InputState.
+ * Maps WASD / arrow keys (walk) and E / Space (interact) to an InputState.
  * Only arrows and Space are captured (preventDefault), so letter keys keep
  * working in any text field React may render over the game.
  */
@@ -54,10 +43,10 @@ export class KeyboardInput {
       d: add(KeyCodes.D),
       up: add(KeyCodes.UP),
       w: add(KeyCodes.W),
-      space: add(KeyCodes.SPACE),
       down: add(KeyCodes.DOWN),
       s: add(KeyCodes.S),
       e: add(KeyCodes.E),
+      space: add(KeyCodes.SPACE),
     };
     keyboard.addCapture([KeyCodes.LEFT, KeyCodes.RIGHT, KeyCodes.UP, KeyCodes.DOWN, KeyCodes.SPACE]);
 
@@ -71,18 +60,14 @@ export class KeyboardInput {
     const k = this.keys;
     const justDown = Phaser.Input.Keyboard.JustDown;
     // Each JustDown consumes the key's flag, so evaluate every key exactly once.
-    const up = justDown(k.up);
-    const w = justDown(k.w);
-    const space = justDown(k.space);
     const e = justDown(k.e);
+    const space = justDown(k.space);
     return {
       left: k.left.isDown || k.a.isDown,
       right: k.right.isDown || k.d.isDown,
+      up: k.up.isDown || k.w.isDown,
       down: k.down.isDown || k.s.isDown,
-      jumpHeld: k.up.isDown || k.w.isDown || k.space.isDown,
-      jumpPressed: up || w || space,
-      interactPressed: e,
-      upPressed: up || w,
+      interactPressed: e || space,
     };
   }
 

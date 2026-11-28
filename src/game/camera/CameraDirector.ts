@@ -2,7 +2,6 @@ import Phaser from 'phaser';
 import { EventBus } from '../systems/EventBus';
 import { isGameplayMode, type CameraMode } from './cameraMode';
 import {
-  cameraBoundsTop,
   computeZoomLevels,
   easeInOutCubic,
   easeInQuad,
@@ -24,8 +23,8 @@ const RESUME_FOLLOW_DISTANCE = 24;
 /** Mouse wheels report ~100 per notch; trackpads report many small deltas. */
 const WHEEL_STEP = 80;
 const FOLLOW_LERP = 0.12;
-/** Horizontal deadzone (world px); vertical is effectively unlimited so jumps never shake the view. */
-const DEADZONE = { width: 32, height: 4096 };
+/** Deadzone (world px): small steps don't move the camera, so it never jitters. */
+const DEADZONE = { width: 24, height: 16 };
 
 interface Target {
   x: number;
@@ -397,9 +396,8 @@ export class CameraDirector {
   private applyViewport(): void {
     const { width, height } = this.camera;
     const { worldWidth, worldHeight } = this.options;
-    this.levels = computeZoomLevels(width, height, worldHeight);
-    const top = cameraBoundsTop(height, this.levels.min, worldHeight);
-    this.camera.setBounds(0, top, worldWidth, worldHeight - top);
+    this.levels = computeZoomLevels(width, height, worldWidth, worldHeight);
+    this.camera.setBounds(0, 0, worldWidth, worldHeight);
     this.introRadius = Phaser.Math.Clamp(Math.min(width, height) * 0.24, 70, 240);
   }
 

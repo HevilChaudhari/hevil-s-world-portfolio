@@ -133,7 +133,7 @@ export function buildProjectSections(p: Project, tests: readonly TestCase[]): Pr
         {p.challenges.map((c) => (
           <li key={c.challenge} className="grid gap-3 bg-white p-4 pixel-border md:grid-cols-2">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-sunset">Challenge</p>
+              <p className="text-xs font-bold uppercase tracking-wider text-grass-dark">Challenge</p>
               <p className="mt-1">{c.challenge}</p>
             </div>
             <div>

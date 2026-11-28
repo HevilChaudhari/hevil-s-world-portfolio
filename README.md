@@ -21,7 +21,7 @@ Explore a pixel-art countryside village, talk to its villagers and step into its
 
 ## Highlights
 
-- **A playable village as the homepage.** Walk, jump and explore a side-scrolling countryside with hills, a river, windmills and parallax mountains, built from reusable tiles rather than one big background image.
+- **A playable village as the homepage.** Explore a top-down countryside village (paths, a river with bridges, a fountain square, a farm, an orchard and a castle) built from a Tiled tilemap and reusable sprites rather than one big background image.
 - **Seven portfolio locations.** My Home, Projects Workshop, Developer's Forge, Testing Laboratory, Knowledge Library, Vlog House, and the Resume & Contact Castle, each with a readable pixel signboard.
 - **Villagers with branching dialogue.** NPCs with portraits, typewriter text and keyboard, number-key or mouse choices that lead straight to the matching page.
 - **Never forced to play.** A header and a building menu reach every page, with optional "walk there" fast travel. Coming back to the village returns you to the door you used.
@@ -106,14 +106,13 @@ Open http://localhost:5173.
 
 | Key | Action |
 |---|---|
-| A / D or ← / → | Walk |
-| W / ↑ / Space | Jump |
-| E | Talk, read, or enter a building |
+| W A S D or arrow keys | Walk |
+| E / Space | Talk, read, or enter a building |
 | Mouse drag | Look around the village |
 | Mouse wheel | Zoom in and out |
 | Esc | Open the menu |
 
-On phones and tablets, on-screen controls appear instead (◀ ▶ to walk, **Jump**, **Use**); drag to look around and pinch to zoom. The **Menu** button lists every page without playing.
+On phones and tablets, on-screen controls appear instead (a direction pad and **Use**); drag to look around and pinch to zoom. The **Menu** button lists every page without playing.
 
 ## Project structure
 
@@ -152,6 +151,7 @@ The [development guide](docs/DEVELOPMENT.md) has the details: editing the villag
 - [ ] Technical Notes and Architecture pages
 - [x] Mobile touch controls and responsive layouts
 - [x] Cinematic opening reveal, full-screen village and free camera
+- [x] Top-down village (Tiled map, four-direction movement)
 - [x] Performance work and automated tests
 - [x] Automated GitHub Pages deployment
 
