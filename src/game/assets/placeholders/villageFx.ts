@@ -1,4 +1,4 @@
-import { type Painter } from './types';
+import { ellipse, px, type Painter } from './types';
 import type Phaser from 'phaser';
 
 /**
@@ -64,6 +64,60 @@ export const paintStar: Painter = sheet(
   5,
   5,
 );
+
+// ---- time of day (systems/DayEffects.ts) -----------------------------------------
+/** One white pixel: tinted and stretched for the warm glass of lit windows. */
+export const paintPixel: Painter = (g) => {
+  px(g, 0xffffff, 0, 0, 1, 1);
+  return { width: 1, height: 1 };
+};
+
+/** Firefly: bright (frame 0) and dim (frame 1), blinking between them. */
+export const paintFirefly: Painter = sheet(
+  [
+    ['.g.', 'gYg', '.g.'],
+    ['...', '.g.', '...'],
+  ],
+  { Y: 0xf6ffa8, g: 0xb8e05a },
+  3,
+  3,
+);
+
+/** A star reflected on the water: twinkling (frame 0) and small (frame 1). */
+export const paintSparkle: Painter = sheet(
+  [
+    ['.w.', 'wWw', '.w.'],
+    ['...', '.W.', '...'],
+  ],
+  { W: 0xffffff, w: 0xbcd4ff },
+  3,
+  3,
+);
+
+/** The night watchman's lantern, held at his side (lit glass; the halo is drawn separately). */
+export const LANTERN_SIZE = { width: 5, height: 7 } as const;
+export const paintLantern: Painter = sheet([['..d..', '.ddd.', 'dYWYd', 'dYYYd', 'dYYYd', '.ddd.', '.....']], { d: 0x2b2224, Y: 0xffcf5a, W: 0xfff3c4 }, LANTERN_SIZE.width, LANTERN_SIZE.height);
+
+/** A little "Z" floating up from a sleeping animal. */
+export const paintSleep: Painter = sheet([['ZZZ', '..Z', '.Z.', 'Z..', 'ZZZ']], { Z: 0xe8f0ff }, 3, 5);
+
+export const GLOW_SIZE = 24;
+/** Warm halo around a lamp or fire at night (drawn additively over the lighting). */
+export const paintGlow: Painter = (g) => {
+  const c = GLOW_SIZE / 2;
+  for (const r of [11, 8, 5, 3]) ellipse(g, 0xff9a48, c, c, r, r, 0.13);
+  return { width: GLOW_SIZE, height: GLOW_SIZE };
+};
+
+export const MIST_SIZE = { width: 44, height: 12 } as const;
+/** A soft puff of morning mist: stepped, see-through white ellipses (pixel edges, no blur). */
+export const paintMist: Painter = (g) => {
+  const { width: w, height: h } = MIST_SIZE;
+  ellipse(g, 0xffffff, w / 2, h / 2, w / 2 - 1, h / 2 - 1, 0.22);
+  ellipse(g, 0xffffff, w / 2 - 3, h / 2, w / 2 - 9, h / 2 - 2, 0.22);
+  ellipse(g, 0xffffff, w / 2 + 2, h / 2, w / 4, h / 2 - 3, 0.22);
+  return { width: w, height: h };
+};
 
 // ---- banana -----------------------------------------------------------------------
 const BANANA = { Y: 0xf2d340, D: 0xc9a52a, B: 0x6a4a22, P: 0xf8eaa0 };

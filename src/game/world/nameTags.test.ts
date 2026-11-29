@@ -6,6 +6,7 @@ import { BUBBLE_MAX_TEXT_WIDTH, wrapText } from '../assets/placeholders/nameTag'
 import { weightedPick } from '../entities/ambientMotion';
 import { AMBIENT_FISHERS, AMBIENT_PLAY_GROUPS, AMBIENT_ROAMERS, VILLAGE_DOG } from './ambientVillagers';
 import { NPC_CHATTER, locationHints, nearestBuilding, proximity } from './idleChatter';
+import { PHASE_GREETINGS, PHASE_LINES } from './villageSchedule';
 
 const names = [VILLAGE_DOG.name, 'Hevil', ...Object.values(NPCS).map((n) => n.name), ...AMBIENT_ROAMERS.map((w) => w.name), ...AMBIENT_FISHERS.map((f) => f.name), ...AMBIENT_PLAY_GROUPS.flatMap((g) => g.kids.map((k) => k.name))];
 
@@ -16,6 +17,15 @@ const lines = [
   ...AMBIENT_PLAY_GROUPS.flatMap((g) => g.kids.flatMap((k) => k.lines)),
   ...Object.values(NPC_CHATTER).flatMap((c) => c.lines),
   ...(Object.keys(BUILDINGS) as BuildingId[]).flatMap(locationHints),
+  // Time of day (world/villageSchedule.ts) and going home (AmbientVillagers.ts).
+  ...Object.values(PHASE_LINES).flatMap((byPhase) => Object.values(byPhase).flat()),
+  ...Object.values(PHASE_GREETINGS).flat(),
+  'Time to head home!',
+  'See you tomorrow!',
+  'Off home I go.',
+  'Bye!',
+  'Home time!',
+  'Excuse me!',
   'Mine now! Ha ha!',
   'Nice ball. My ball now!',
   'Who wants it? Come get it!',

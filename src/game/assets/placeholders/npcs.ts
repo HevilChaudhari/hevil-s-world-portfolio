@@ -61,6 +61,10 @@ export const VILLAGER_LOOKS = {
   kidTeal: { build: 'kid', skin: SKIN.deep, hair: 0x5a3320, hairStyle: 'long', top: 0x2f8f8a, topStyle: 'dress', bottom: 0x2f4f86, bottomStyle: 'pants', shoes: 0xf0ece2, blush: true },
   /** Golu: always snacking. Green tee, blue cap, purple shorts; leaves banana peels everywhere. */
   bananaLover: { build: 'adult', skin: SKIN.brown, hair: 0x241c1a, hairStyle: 'short', top: 0x4fae6a, topStyle: 'shirt', bottom: 0x6a4a9a, bottomStyle: 'shorts', shoes: 0xf0ece2, hat: { style: 'cap', color: 0x3f8ad0 }, blush: true },
+  /** Night watchman: dark green greatcoat, peaked cap, grey moustache-beard; carries a lantern. */
+  watchman: { build: 'adult', skin: SKIN.tan, hair: 0x6a6660, hairStyle: 'short', beard: 0x8f8a84, top: 0x2f5a46, topStyle: 'jacket', inner: 0xc9a24a, bottom: 0x2b3550, bottomStyle: 'pants', shoes: 0x241c1a, hat: { style: 'cap', color: 0x1f3a2e } },
+  /** Stargazer: long silver hair, midnight-blue robe, star-yellow scarf. */
+  stargazer: { build: 'adult', skin: SKIN.brown, hair: 0xc9c6d6, hairStyle: 'long', top: 0x3a3f7a, topStyle: 'robe', bottom: 0x2a2d55, bottomStyle: 'pants', shoes: 0x241c1a, scarf: 0xf0c23a, glasses: true },
 } as const satisfies Record<string, VillagerLook>;
 
 export type VillagerLookId = keyof typeof VILLAGER_LOOKS;
@@ -94,4 +98,6 @@ export const VILLAGER_PAINTERS = {
   [TEXTURE_KEYS.npcKidOrange]: villagerPainter(VILLAGER_LOOKS.kidOrange),
   [TEXTURE_KEYS.npcKidTeal]: villagerPainter(VILLAGER_LOOKS.kidTeal),
   [TEXTURE_KEYS.npcBanana]: villagerPainter(VILLAGER_LOOKS.bananaLover),
+  [TEXTURE_KEYS.npcWatchman]: villagerPainter(VILLAGER_LOOKS.watchman),
+  [TEXTURE_KEYS.npcStargazer]: villagerPainter(VILLAGER_LOOKS.stargazer),
 } as const satisfies Record<string, Painter>;

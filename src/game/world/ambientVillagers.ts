@@ -27,6 +27,8 @@ export interface AmbientRoamer {
   chattiness: number;
   /** What they say (one at random). Keep personal facts out. */
   lines: readonly string[];
+  /** Carries a lit lantern (glows at night). */
+  lantern?: boolean;
 }
 
 export interface AmbientFisher {
@@ -79,6 +81,9 @@ export const AMBIENT_ROAMERS: readonly AmbientRoamer[] = [
   { id: 'banana', name: 'Golu', texture: TEXTURE_KEYS.npcBanana, home: { x: 660, y: 344 }, roam: 420, speed: 26, sitChance: 0.15, chattiness: 3, lines: ['Want a banana? Oh. I ate them all.', 'Mind the peels! Or do not. Ha!', 'Bananas are brain food. Probably.'] },
   // Kids running around the whole village.
   { id: 'kid-orange', name: 'Kiaan', texture: TEXTURE_KEYS.npcKidOrange, kid: true, home: { x: 560, y: 700 }, roam: ANYWHERE, speed: 56, sitChance: 0.05, chattiness: 2, lines: ['Have you seen the ducks?', 'I know a shortcut! I think.'] },
+  // Night owls (out only late, see world/villageSchedule.ts): the night watch with his lantern, and a stargazer on the benches.
+  { id: 'watchman', name: 'Gopal', texture: TEXTURE_KEYS.npcWatchman, home: { x: 550, y: 352 }, roam: ANYWHERE, speed: 24, sitChance: 0.05, chattiness: 3, lantern: true, lines: ['Evening rounds. All is well.', 'Lost? The lamps lead to the square.'] },
+  { id: 'stargazer', name: 'Nila', texture: TEXTURE_KEYS.npcStargazer, home: { x: 618, y: 352 }, roam: 420, speed: 18, sitChance: 0.85, chattiness: 3, lines: ['Have you ever counted the stars?', 'Every building here glows at night. Pretty, no?'] },
   { id: 'kid-teal', name: 'Mira', texture: TEXTURE_KEYS.npcKidTeal, kid: true, home: { x: 680, y: 332 }, roam: ANYWHERE, speed: 52, sitChance: 0.05, chattiness: 2, lines: ['The dog likes you!', 'I am exploring. Like you!'] },
 ];
 

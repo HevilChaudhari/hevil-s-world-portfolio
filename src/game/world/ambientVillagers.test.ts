@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { collisionGrid, duckFits, parseVillageMap, solidRects, type TiledMapJson } from '../maps/topdown/villageMap';
 import { NPC_SOLID } from './footprints';
 import { AMBIENT_ANIMALS, AMBIENT_FISHERS, AMBIENT_PLAY_GROUPS, AMBIENT_ROAMERS, POINTS_OF_INTEREST, RIVER_FALL_SPOTS, VILLAGE_DOG } from './ambientVillagers';
+import { ROAMER_HAUNTS } from './villageSchedule';
 
 const json = mapJson as unknown as TiledMapJson;
 const map = parseVillageMap(json);
@@ -39,6 +40,12 @@ const everyPoint = (area: { x: number; y: number; w: number; h: number }, test: 
 describe('ambient villagers and animals stay where they can be', () => {
   it.each(AMBIENT_ROAMERS.map((r) => [r.id, r] as const))('roamer %s starts on walkable ground', (_, r) => {
     expect(fits(r.home.x, r.home.y)).toBe(true);
+  });
+
+  it('every time-of-day haunt (e.g. the fountain at sunset) is walkable', () => {
+    for (const [id, byPhase] of Object.entries(ROAMER_HAUNTS)) {
+      for (const [phase, haunt] of Object.entries(byPhase)) expect(fits(haunt.home.x, haunt.home.y), `${id} ${phase}`).toBe(true);
+    }
   });
 
   it('every point of interest and Mayank jump spot is walkable; he lands in water', () => {

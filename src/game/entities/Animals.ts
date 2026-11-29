@@ -7,6 +7,21 @@ import { AMBIENT_ANIMALS, VILLAGE_DOG } from '../world/ambientVillagers';
 import { stepTowards, type Point, type Rect, type Rng } from './ambientMotion';
 import { freePoints } from './roaming';
 import { NameTag } from './NameTag';
+import type { DayPhase } from '../world/timeOfDay';
+
+/**
+ * Animals by time of day: chickens, ducks and sheep settle down to sleep at
+ * night (a little Z floats up now and then) and rest longer in the evening;
+ * cats are night creatures and carry on; Biscuit trots home at night and
+ * curls up until morning.
+ */
+export const ANIMAL_NIGHT = { sleepers: ['chicken', 'duck', 'sheep'] as readonly AnimalKind[], eveningRestFactor: 1.8, zEveryMs: 5000 } as const;
+
+/** A small "Z" drifting up from a sleeping animal (above the lighting, so it shows at night). */
+function puffZ(scene: Phaser.Scene, x: number, y: number): void {
+  const z = scene.add.image(Math.round(x), Math.round(y), TEXTURE_KEYS.fxSleep).setDepth(DEPTH.lighting + 3);
+  scene.tweens.add({ targets: z, y: y - 10, x: x + 3, alpha: 0, duration: 1800, onComplete: () => z.destroy() });
+}
 
 /** Speeds (px/s) and rests (ms) per animal. */
 export const ANIMAL_TUNING = {
@@ -40,6 +55,8 @@ function walkAnim(scene: Phaser.Scene, kind: AnimalKind): string {
 class Animal extends Phaser.GameObjects.Sprite {
   private target: Point | null = null;
   private restMs: number;
+  private sleeping = false;
+  private restFactor = 1;
 
   constructor(
     scene: Phaser.Scene,
@@ -57,13 +74,35 @@ class Animal extends Phaser.GameObjects.Sprite {
     this.rest();
   }
 
+  /** Night: sleep where they are; evening: longer rests. */
+  setPhase(phase: DayPhase): void {
+    this.restFactor = phase === 'evening' ? ANIMAL_NIGHT.eveningRestFactor : 1;
+    const sleep = phase === 'night' && ANIMAL_NIGHT.sleepers.includes(this.kind);
+    if (sleep === this.sleeping) return;
+    this.sleeping = sleep;
+    if (!sleep) {
+      this.restMs = this.rng() * 2000;
+      this.rest();
+      return;
+    }
+    this.target = null;
+    this.stop();
+    const k = this.kind;
+    this.setFrame(k === 'chicken' ? animalFrame('chicken', 'idle') : k === 'sheep' ? animalFrame('sheep', 'idle') : 0);
+  }
+
   update(dtMs: number): void {
+    if (this.sleeping) {
+      if (this.kind !== 'duck' && this.rng() < dtMs / ANIMAL_NIGHT.zEveryMs) puffZ(this.scene, this.x + 4, this.y - this.height);
+      this.setDepth(DEPTH.world + this.y);
+      return;
+    }
     if (this.target) {
       const step = stepTowards(this, this.target, (ANIMAL_TUNING[this.kind].speed * dtMs) / 1000);
       this.setPosition(step.x, step.y);
       if (step.arrived) {
         this.target = null;
-        this.restMs = between(this.rng, ANIMAL_TUNING[this.kind].restMs);
+        this.restMs = between(this.rng, ANIMAL_TUNING[this.kind].restMs) * this.restFactor;
         this.rest();
       }
     } else {
@@ -131,6 +170,8 @@ class Dog extends Phaser.GameObjects.Sprite {
   private cooldownMs = 0;
   private readonly spots: Point[];
   private readonly tag: NameTag;
+  /** Night: heading home, then asleep there until morning. */
+  private sleepy = false;
 
   constructor(
     scene: Phaser.Scene,
@@ -144,7 +185,28 @@ class Dog extends Phaser.GameObjects.Sprite {
     this.tag = new NameTag(scene, VILLAGE_DOG.name);
   }
 
+  /** At night Biscuit trots home and sleeps; in the morning he is off again. */
+  setPhase(phase: DayPhase): void {
+    const sleepy = phase === 'night';
+    if (sleepy === this.sleepy) return;
+    this.sleepy = sleepy;
+    this.followMs = 0;
+    this.path = sleepy ? (findPath(this.grid, this, VILLAGE_DOG.home, 8000) ?? []) : [];
+    this.restMs = 1500;
+  }
+
   update(dtMs: number, player: Point, playerMoving: boolean): void {
+    if (this.sleepy) {
+      this.move(dtMs, ANIMAL_TUNING.dog.speed, player);
+      if (!this.path.length) {
+        this.stop();
+        this.setFrame(animalFrame('dog', 'sit'));
+        if (this.rng() < dtMs / ANIMAL_NIGHT.zEveryMs) puffZ(this.scene, this.x + 6, this.y - 14);
+      }
+      this.setDepth(DEPTH.world + this.y);
+      this.tag.place(this.x, this.y - 16);
+      return;
+    }
     this.cooldownMs -= dtMs;
     const d = Math.hypot(player.x - this.x, player.y - this.y);
     if (this.followMs <= 0 && this.cooldownMs <= 0 && playerMoving && d < DOG_TUNING.noticePx) {
@@ -199,14 +261,20 @@ class Dog extends Phaser.GameObjects.Sprite {
 }
 
 /** Creates every animal from world/ambientVillagers.ts; call update() once per frame. */
-export function createAnimals(scene: Phaser.Scene, grid: WalkGrid, isWater: (p: Point) => boolean, rng: Rng = Math.random): { update(dtMs: number, player: Point, playerMoving: boolean): void } {
+export function createAnimals(scene: Phaser.Scene, grid: WalkGrid, isWater: (p: Point) => boolean, rng: Rng = Math.random): { update(dtMs: number, player: Point, playerMoving: boolean, phase: DayPhase): void } {
   const animals = AMBIENT_ANIMALS.flatMap((group) =>
     Array.from({ length: group.count }, () => new Animal(scene, group.kind, group.area, rng, group.kind === 'duck' ? isWater : (p) => isFree(grid, p))),
   );
   const dog = new Dog(scene, grid, rng);
+  let phase: DayPhase | null = null;
   return {
-    update(dtMs, player, playerMoving) {
+    update(dtMs, player, playerMoving, now) {
       const dt = Math.min(dtMs, 100);
+      if (now !== phase) {
+        phase = now;
+        for (const a of animals) a.setPhase(now);
+        dog.setPhase(now);
+      }
       for (const a of animals) a.update(dt);
       dog.update(dt, player, playerMoving);
     },

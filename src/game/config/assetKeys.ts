@@ -73,6 +73,11 @@ export const TEXTURE_KEYS = {
   npcKidOrange: 'npc-kid-orange',
   npcKidTeal: 'npc-kid-teal',
   npcBanana: 'npc-banana',
+  // Night owls (world/villageSchedule.ts)
+  npcWatchman: 'npc-watchman',
+  npcStargazer: 'npc-stargazer',
+  lantern: 'obj-lantern',
+  fxSleep: 'fx-sleep',
   // Animals (side view, flipped to face left)
   animalChicken: 'ani-chicken',
   animalDuck: 'ani-duck',
@@ -87,6 +92,12 @@ export const TEXTURE_KEYS = {
   // Village life (placeholders/villageFx.ts): falling leaves, dizzy stars, banana and its peel
   fxLeaf: 'fx-leaf',
   fxStar: 'fx-star',
+  // Time of day (placeholders/villageFx.ts): lit window glass, fireflies, stars on the water, morning mist
+  fxPixel: 'fx-pixel',
+  fxFirefly: 'fx-firefly',
+  fxSparkle: 'fx-sparkle',
+  fxMist: 'fx-mist',
+  fxGlow: 'fx-glow',
   banana: 'obj-banana',
   bananaPeel: 'obj-banana-peel',
   // What the named villagers busy themselves with (ROLE_PROPS)

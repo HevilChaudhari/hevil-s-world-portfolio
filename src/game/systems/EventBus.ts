@@ -4,6 +4,7 @@ import type { SceneKey } from '../config/constants';
 import type { InteractionFocus, InteractionTriggered } from '../interactions/types';
 import type { VirtualButtons } from './VirtualInput';
 import type { ReturnPoint } from '@/utils/villageReturn';
+import type { DayPhase } from '../world/timeOfDay';
 
 /**
  * Typed contract for every message that crosses the Phaser <-> React boundary.
@@ -25,6 +26,8 @@ export interface GameEventMap {
   'camera-mode': CameraMode;
   /** Intro circle position on the canvas (sent while in intro, and on resize). */
   'intro-anchor': IntroAnchor;
+  /** The village's time of day (sent when the scene starts and whenever the phase changes). */
+  'day-phase': DayPhase;
 
   // ---- React -> Game ----
   /** A UI panel opened/closed; the game freezes player input while open. */
@@ -44,6 +47,8 @@ export interface GameEventMap {
    * put the player at `spawn` (walking out of the door when it is a building's) and look at them.
    */
   'ui-village-resume': { spawn: ReturnPoint | null };
+  /** Debugging (dev builds only): pin the time of day, or null to follow the clock again. */
+  'ui-debug-time': { phase: DayPhase | null };
 }
 
 export type GameEventName = keyof GameEventMap;

@@ -18,6 +18,18 @@ import { NameTag, SpeechBubble } from './NameTag';
 import type { Npc } from './Npc';
 import { chooseDestination, freePoints } from './roaming';
 import { registerVillagerAnimations, villagerAnim, villagerSitAnim } from './villagerAnimations';
+import type { DayPhase } from '../world/timeOfDay';
+import {
+  FISHER_SCHEDULE,
+  PHASE_LINE_CHANCE,
+  PHASE_ROAMING,
+  PLAY_GROUP_SCHEDULE,
+  ROAMER_HAUNTS,
+  ROAMER_SCHEDULE,
+  SCHEDULE_STAGGER_MS,
+  isOut,
+  phaseLines,
+} from '../world/villageSchedule';
 
 /** Long frames (tab in the background) would teleport villagers; cap the step. */
 const MAX_STEP_MS = 100;
@@ -53,6 +65,14 @@ const BANANA_HAND = { x: 7, y: -15 } as const;
 export const BANANA_TUNING = { snackEveryMs: [14000, 26000], biteMs: 650, throwMs: 520, throwPx: [16, 34] } as const;
 
 export const MAYANK_TUNING = { tripChance: 0.3, riverChance: 0.2, prankEveryMs: [40000, 75000], prankHoldMs: 3800 } as const;
+
+/** A villager waiting for the player to step aside gives up after this long and squeezes past. */
+const YIELD_PATIENCE_MS = 2500;
+
+/** Going in / coming out of a door: fade length (ms). */
+const DOOR_FADE_MS = 600;
+/** Lines when heading home at the end of their day. */
+const HOME_LINES = ['Time to head home!', 'See you tomorrow!', 'Off home I go.'] as const;
 
 /** Height of the head top above the feet (px), where name tags sit. */
 const HEAD_HEIGHT = { adult: 34, kid: 26 } as const;
@@ -92,6 +112,33 @@ class AmbientSprite extends Phaser.GameObjects.Sprite {
 
   get talking(): boolean {
     return this.talkingMs > 0;
+  }
+
+  /**
+   * Shows or hides the villager (with its tag, bubble and any `also` objects it
+   * carries), fading unless `instant`.
+   */
+  fadeTo(visible: boolean, instant: boolean, also: readonly (Phaser.GameObjects.Image | Phaser.GameObjects.Sprite)[] = []): void {
+    const targets = [this, ...also];
+    this.scene.tweens.killTweensOf(targets);
+    if (visible) {
+      targets.forEach((t) => t.setVisible(true));
+      this.tag.setVisible(true);
+    } else {
+      this.bubble.hide();
+      this.talkingMs = 0;
+      this.tag.setVisible(false);
+    }
+    const hide = () => {
+      if (!visible) targets.forEach((t) => t.setVisible(false));
+    };
+    if (instant) {
+      targets.forEach((t) => t.setAlpha(visible ? 1 : 0));
+      hide();
+      return;
+    }
+    if (visible) targets.forEach((t) => t.setAlpha(0));
+    this.scene.tweens.add({ targets, alpha: visible ? 1 : 0, duration: DOOR_FADE_MS, onComplete: hide });
   }
 
   /** Call once per frame: bubble timer and positions of tag and bubble. */
@@ -200,6 +247,8 @@ class Errand {
 }
 
 interface RoamWorld {
+  /** The village's time of day right now. */
+  phase: () => DayPhase;
   grid: WalkGrid;
   seats: SeatRegistry;
   pois: readonly Point[];
@@ -223,24 +272,121 @@ class Roamer extends AmbientSprite {
   private seat: Seat | null = null;
   private seatTarget: Seat | null = null;
   private lookMs = 0;
+  /** How long they have been waiting for the player to step aside; past patience they squeeze by. */
+  private yieldMs = 0;
+  private squeezing = false;
+  /** Out and about, walking home to go in, or indoors (hidden) until their time comes (world/villageSchedule.ts). */
+  private presence: 'out' | 'leaving' | 'away' = 'out';
+  private wantOut = true;
+  private scheduleMs = 0;
+  /** The night watchman's lantern and its warm halo. */
+  private readonly lantern: { lamp: Phaser.GameObjects.Image; halo: Phaser.GameObjects.Image } | null;
 
   constructor(
     scene: Phaser.Scene,
     readonly def: AmbientRoamer,
     protected readonly world: RoamWorld,
+    /** Where they go in and come out (a step in front of the door nearest their home). */
+    private readonly door: Point,
   ) {
     super(scene, def.home.x, def.home.y, def.texture, def.name, def.kid ? HEAD_HEIGHT.kid : HEAD_HEIGHT.adult);
     this.waitMs = world.rng() * 3000;
     this.show('idle', 'down');
+    this.lantern = def.lantern
+      ? {
+          lamp: scene.add.image(0, 0, TEXTURE_KEYS.lantern).setOrigin(0.5, 0),
+          halo: scene.add.image(0, 0, TEXTURE_KEYS.fxGlow).setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.lighting + 1),
+        }
+      : null;
+    this.placeLantern();
   }
 
   get seated(): boolean {
     return this.mode === 'sit';
   }
 
+  get isOut(): boolean {
+    return this.presence === 'out';
+  }
+
   /** Free to walk over to the player. */
   get available(): boolean {
-    return !this.errand && !this.scripted && !this.seated;
+    return this.presence === 'out' && !this.errand && !this.scripted && !this.seated;
+  }
+
+  /** Walking speed now (the night watch strolls, mornings are brisk). */
+  protected get speed(): number {
+    return this.def.speed * PHASE_ROAMING[this.world.phase()].speedFactor;
+  }
+
+  /**
+   * Out or in for the current phase. Leaving waits until they are free (no
+   * chat, no antics), then they walk to their door and go in; coming out, they
+   * step out of it. `instant` (the village just loaded) skips the walk and fade.
+   */
+  schedule(out: boolean, delayMs: number, instant: boolean): void {
+    this.wantOut = out;
+    this.scheduleMs = delayMs;
+    if (instant) {
+      if (!out && this.presence !== 'away') {
+        this.standUp();
+        this.presence = 'away';
+        this.fadeTo(false, true, this.carried);
+      } else if (out && this.presence === 'away') this.comeOut(true);
+      return;
+    }
+    // Changed their mind on the way home.
+    if (out && this.presence === 'leaving') this.presence = 'out';
+  }
+
+  private get carried(): Phaser.GameObjects.Image[] {
+    return this.lantern ? [this.lantern.lamp, this.lantern.halo] : [];
+  }
+
+  private leave(): void {
+    this.standUp();
+    this.releaseSeatTarget();
+    this.mode = 'idle';
+    this.presence = 'leaving';
+    if (this.world.rng() < 0.5) this.say(HOME_LINES[Math.floor(this.world.rng() * HOME_LINES.length)], 1800);
+    if (!this.walkTo(this.door)) this.goInside();
+  }
+
+  private goInside(): void {
+    this.presence = 'away';
+    this.mode = 'idle';
+    this.path = [];
+    this.fadeTo(false, false, this.carried);
+  }
+
+  private comeOut(instant = false): void {
+    this.setPosition(this.door.x, this.door.y);
+    this.syncDepth();
+    this.presence = 'out';
+    this.mode = 'idle';
+    this.waitMs = 600;
+    this.show('idle', 'down');
+    this.placeLantern();
+    this.fadeTo(true, instant, this.carried);
+  }
+
+  private standUp(): void {
+    if (!this.seat) return;
+    this.setPosition(this.seat.front.x, this.seat.front.y);
+    this.world.seats.release(this.def.id);
+    this.seat = null;
+    this.mode = 'idle';
+    this.syncDepth();
+  }
+
+  /** Lantern in the hand on the side they face (behind them when walking away), halo around it. */
+  private placeLantern(): void {
+    if (!this.lantern) return;
+    const side = this.facing.includes('left') ? -1 : 1;
+    const x = Math.round(this.x + side * 8);
+    const y = Math.round(this.y - 15);
+    this.lantern.lamp.setPosition(x, y).setDepth(DEPTH.world + this.y + (this.facing.startsWith('up') ? -0.3 : 0.3));
+    this.lantern.halo.setPosition(x, y + 3);
   }
 
   startErrand(errand: Errand): void {
@@ -251,6 +397,17 @@ class Roamer extends AmbientSprite {
   }
 
   update(dtMs: number, player: Point): void {
+    if (this.presence === 'away') {
+      if (this.wantOut) {
+        this.scheduleMs -= dtMs;
+        if (this.scheduleMs <= 0) this.comeOut();
+      }
+      return;
+    }
+    if (!this.wantOut && this.presence === 'out' && !this.errand && !this.scripted) {
+      this.scheduleMs -= dtMs;
+      if (this.scheduleMs <= 0) this.leave();
+    }
     if (this.errand) {
       if (this.errand.update(dtMs)) {
         this.errand = null;
@@ -262,6 +419,7 @@ class Roamer extends AmbientSprite {
       else this.updateIdle(dtMs);
     }
     this.tick(dtMs);
+    this.placeLantern();
   }
 
   /** Called when a walk ends (not at a seat). Subclasses can start antics here. */
@@ -272,7 +430,11 @@ class Roamer extends AmbientSprite {
 
   /** Picks the next destination and a path to it. */
   protected pickNext(): void {
-    const d = chooseDestination(this.world.rng, { home: this.def.home, roam: this.def.roam, sitChance: this.def.sitChance, pois: this.world.pois, freeSpots: this.world.freeSpots, seats: this.world.seats });
+    const phase = this.world.phase();
+    // Some villagers have a favourite spot at some times of day (the fountain at sunset).
+    const haunt = ROAMER_HAUNTS[this.def.id]?.[phase] ?? { home: this.def.home, roam: this.def.roam };
+    const sitChance = Math.min(0.95, this.def.sitChance * PHASE_ROAMING[phase].sitFactor);
+    const d = chooseDestination(this.world.rng, { home: haunt.home, roam: haunt.roam, sitChance, pois: this.world.pois, freeSpots: this.world.freeSpots, seats: this.world.seats });
     if (!d) {
       this.waitMs = 2000;
       return;
@@ -298,6 +460,8 @@ class Roamer extends AmbientSprite {
     }
     this.path = path;
     this.mode = 'walk';
+    this.yieldMs = 0;
+    this.squeezing = false;
     return true;
   }
 
@@ -322,12 +486,20 @@ class Roamer extends AmbientSprite {
     const next = this.path[0];
     if (next) {
       const len = Math.hypot(next.x - this.x, next.y - this.y) || 1;
-      if (isInFront(this, (next.x - this.x) / len, (next.y - this.y) / len, player, AMBIENT_TUNING.yieldDistance)) {
-        this.show('idle', facingTowards(this.x, this.y, next.x, next.y));
-        return;
+      if (!this.squeezing && isInFront(this, (next.x - this.x) / len, (next.y - this.y) / len, player, AMBIENT_TUNING.yieldDistance)) {
+        // Wait politely for the player to step aside, but not forever (they might be standing still on purpose).
+        this.yieldMs += dtMs;
+        if (this.yieldMs < YIELD_PATIENCE_MS) {
+          this.show('idle', facingTowards(this.x, this.y, next.x, next.y));
+          return;
+        }
+        this.squeezing = true;
+        this.say('Excuse me!', 1400);
       }
+      this.yieldMs = 0;
     }
-    if (!followPath(this, this.path, (this.def.speed * dtMs) / 1000, this.def.speed)) return;
+    if (!followPath(this, this.path, (this.speed * dtMs) / 1000, this.speed)) return;
+    if (this.presence === 'leaving') return this.goInside();
     if (this.seatTarget) this.sitDown(this.seatTarget);
     else this.arrived();
   }
@@ -378,7 +550,7 @@ class Mayank extends Roamer {
   }
 
   override update(dtMs: number, player: Point): void {
-    if (this.mode === 'walk' && !this.errand && !this.scripted && this.tripInMs > 0) {
+    if (this.isOut && this.mode === 'walk' && !this.errand && !this.scripted && this.tripInMs > 0) {
       this.tripInMs -= dtMs;
       if (this.tripInMs <= 0) this.trip();
     }
@@ -491,14 +663,15 @@ class BananaEater extends Roamer {
     scene: Phaser.Scene,
     def: AmbientRoamer,
     world: RoamWorld,
+    door: Point,
     private readonly peels: BananaPeels,
   ) {
-    super(scene, def, world);
+    super(scene, def, world, door);
     this.snackMs = between(world.rng, BANANA_TUNING.snackEveryMs) * 0.5;
   }
 
   override update(dtMs: number, player: Point): void {
-    if (this.mode === 'idle' && !this.errand && !this.scripted) {
+    if (this.isOut && this.mode === 'idle' && !this.errand && !this.scripted) {
       this.snackMs -= dtMs;
       if (this.snackMs <= 0) this.eat();
     }
@@ -590,7 +763,25 @@ class Fisher extends AmbientSprite {
     return between(this.rng, AMBIENT_TUNING.biteEveryMs);
   }
 
+  /** At the water now (world/villageSchedule.ts). */
+  out = true;
+
+  /** Packs up (a goodbye, then fades out with the rod) or comes back to the water. */
+  setOut(out: boolean, instant: boolean): void {
+    if (out === this.out) return;
+    this.out = out;
+    if (out || instant) {
+      this.fadeTo(out, instant, [this.rod]);
+      return;
+    }
+    this.say(HOME_LINES[0], 1500);
+    this.scene.time.delayedCall(1400, () => {
+      if (!this.out) this.fadeTo(false, false, [this.rod]);
+    });
+  }
+
   update(dtMs: number): void {
+    if (!this.out && !this.visible) return;
     this.tick(dtMs);
     if (this.biteLeft > 0) {
       this.biteLeft -= dtMs;
@@ -635,7 +826,26 @@ class PlayGroup {
     this.ball = scene.add.image(def.ball.x, def.ball.y, TEXTURE_KEYS.ball).setOrigin(0.5, 1).setDepth(DEPTH.world + def.ball.y);
   }
 
+  /** Playing now (world/villageSchedule.ts); away = gone home (the ball stays in the garden). */
+  out = true;
+
+  /** Home time: a goodbye and the kids fade out; back out: they fade in where they play. */
+  setOut(out: boolean, instant: boolean, scene: Phaser.Scene): void {
+    if (out === this.out) return;
+    this.out = out;
+    if (out || instant) {
+      this.kids.forEach((k) => k.fadeTo(out, instant));
+      return;
+    }
+    const byes = ['Bye!', 'Home time!', 'See you tomorrow!'];
+    this.kids.forEach((k, i) => k.say(byes[i % byes.length], 1300));
+    scene.time.delayedCall(1300, () => {
+      if (!this.out) this.kids.forEach((k) => k.fadeTo(false, false));
+    });
+  }
+
   update(dtMs: number): void {
+    if (!this.out && !this.kids.some((k) => k.visible)) return;
     this.game.step(dtMs);
     this.kids.forEach((sprite, i) => {
       const errand = this.errands[i];
@@ -682,6 +892,8 @@ class PlayGroup {
 }
 
 export interface AmbientFrame {
+  /** The village's time of day: decides who is out and what they say. */
+  phase: DayPhase;
   /** Player feet. */
   player: Point;
   /** The player stands still (or sits) and isn't using a door, sign, villager or a panel. */
@@ -695,6 +907,8 @@ export interface AmbientContext {
   doors: readonly (Point & { building: BuildingId })[];
   /** Bench seats, shared with the player. */
   seats: SeatRegistry;
+  /** Doors people live behind (buildings and cottages): villagers go in and come out of the one nearest their home. */
+  entrances: readonly Point[];
 }
 
 const pathLength = (points: readonly Point[], from: Point) =>
@@ -719,7 +933,9 @@ export interface AmbientVillagers {
 }
 
 export function createAmbientVillagers(scene: Phaser.Scene, grid: WalkGrid, ctx: AmbientContext, rng: Rng = Math.random): AmbientVillagers {
+  let phase: DayPhase | null = null;
   const world: RoamWorld = {
+    phase: () => phase ?? 'afternoon',
     grid,
     seats: ctx.seats,
     // Doors (a step in front) and the hand-picked spots.
@@ -728,7 +944,18 @@ export function createAmbientVillagers(scene: Phaser.Scene, grid: WalkGrid, ctx:
     rng,
   };
   const peels = new BananaPeels(scene);
-  const roamers = AMBIENT_ROAMERS.map((def) => (def.id === 'mayank' ? new Mayank(scene, def, world) : def.id === 'banana' ? new BananaEater(scene, def, world, peels) : new Roamer(scene, def, world)));
+  /** A step in front of the entrance nearest `home` (where they go in and come out). */
+  const doorFor = (home: Point): Point => {
+    let best: Point | null = null;
+    for (const e of ctx.entrances) if (!best || Math.hypot(e.x - home.x, e.y - home.y) < Math.hypot(best.x - home.x, best.y - home.y)) best = e;
+    return (best && nearestFree(grid, { x: best.x, y: best.y + 14 }, 16)) ?? home;
+  };
+  const roamers = AMBIENT_ROAMERS.map((def) => {
+    const door = doorFor(def.home);
+    if (def.id === 'mayank') return new Mayank(scene, def, world, door);
+    if (def.id === 'banana') return new BananaEater(scene, def, world, door, peels);
+    return new Roamer(scene, def, world, door);
+  });
   const golu = roamers.find((r): r is BananaEater => r instanceof BananaEater) ?? null;
   const fishers = AMBIENT_FISHERS.map((def) => new Fisher(scene, def, rng));
   const groups = AMBIENT_PLAY_GROUPS.map((def) => new PlayGroup(scene, def, rng));
@@ -740,18 +967,23 @@ export function createAmbientVillagers(scene: Phaser.Scene, grid: WalkGrid, ctx:
   let prankMs: number = MAYANK_TUNING.prankEveryMs[0];
 
   const pick = <T>(items: readonly T[]): T => items[Math.floor(rng() * items.length)];
-  /** A villager's own line, or now and then a hint about the building the player is next to. */
-  const lineFor = (own: readonly string[]): string => {
+  /**
+   * A villager's own line; often something for the time of day (their own or a
+   * greeting); now and then a hint about the building the player is next to.
+   */
+  const lineFor = (own: readonly string[], id = ''): string => {
     const building = nearestBuilding(ctx.doors, player);
-    return building && rng() < VISIT_TUNING.locationHintChance ? pick(locationHints(building)) : pick(own);
+    if (building && rng() < VISIT_TUNING.locationHintChance) return pick(locationHints(building));
+    const timely = phase ? phaseLines(id, phase) : [];
+    return timely.length && rng() < PHASE_LINE_CHANCE ? pick(timely) : pick(own);
   };
   const playerWalkedOff = () => !anchor || Math.hypot(player.x - anchor.x, player.y - anchor.y) > VISIT_TUNING.giveUpPx;
   const spotBeside = (from: Point): Point | null => {
     const side = from.x < player.x ? -1 : 1;
     return nearestFree(grid, { x: player.x + side * 20, y: player.y + 2 }, 16) ?? nearestFree(grid, { x: player.x, y: player.y + 18 }, 16);
   };
-  const visitErrand = (s: AmbientSprite, path: Point[], speed: number, lines: readonly string[], home?: () => Point) =>
-    new Errand(s, grid, { path, speed, face: () => player, line: lineFor(lines), chatMs: VISIT_TUNING.chatMs, home, giveUp: playerWalkedOff });
+  const visitErrand = (s: AmbientSprite, path: Point[], speed: number, lines: readonly string[], id: string, home?: () => Point) =>
+    new Errand(s, grid, { path, speed, face: () => player, line: lineFor(lines, id), chatMs: VISIT_TUNING.chatMs, home, giveUp: playerWalkedOff });
 
   interface Candidate {
     weight: number;
@@ -767,8 +999,9 @@ export function createAmbientVillagers(scene: Phaser.Scene, grid: WalkGrid, ctx:
     const list: Candidate[] = [];
     for (const r of roamers) {
       if (r.def.chattiness <= 0) continue;
+      if (!r.isOut) continue;
       if (r.seated) {
-        callOut(r, r.def.chattiness, () => r.say(lineFor(r.def.lines), VISIT_TUNING.chatMs), list);
+        callOut(r, r.def.chattiness, () => r.say(lineFor(r.def.lines, r.def.id), VISIT_TUNING.chatMs), list);
         continue;
       }
       if (!r.available) continue;
@@ -776,9 +1009,10 @@ export function createAmbientVillagers(scene: Phaser.Scene, grid: WalkGrid, ctx:
       const path = spot && findPath(grid, r, spot);
       const len = path ? pathLength(path, r) : Infinity;
       if (!path || len > VISIT_TUNING.maxWalkPx) continue;
-      list.push({ weight: r.def.chattiness * proximity(len), act: () => r.startErrand(visitErrand(r, path, r.def.speed * VISIT_TUNING.speedFactor, r.def.lines)) });
+      list.push({ weight: r.def.chattiness * proximity(len), act: () => r.startErrand(visitErrand(r, path, r.def.speed * VISIT_TUNING.speedFactor, r.def.lines, r.def.id)) });
     }
     for (const g of groups) {
+      if (!g.out) continue;
       g.kids.forEach((kid, i) => {
         const def = g.def.kids[i];
         if (g.errands[i] || g.game.isAway(i) || def.chattiness <= 0) return;
@@ -787,11 +1021,11 @@ export function createAmbientVillagers(scene: Phaser.Scene, grid: WalkGrid, ctx:
         const len = path ? pathLength(path, kid) : Infinity;
         if (!path || len > VISIT_TUNING.maxKidWalkPx) return;
         const home = { x: kid.x, y: kid.y };
-        list.push({ weight: def.chattiness * proximity(len), act: () => g.startErrand(i, visitErrand(kid, path, 60, def.lines, () => home)) });
+        list.push({ weight: def.chattiness * proximity(len), act: () => g.startErrand(i, visitErrand(kid, path, 60, def.lines, '', () => home)) });
       });
     }
-    for (const f of fishers) callOut(f, f.def.chattiness, () => f.say(lineFor(f.def.lines), VISIT_TUNING.chatMs), list);
-    for (const { id, npc } of ctx.npcs) callOut(npc, NPC_CHATTER[id].chattiness, () => npc.callOut(lineFor(NPC_CHATTER[id].lines), VISIT_TUNING.chatMs), list);
+    for (const f of fishers) if (f.out) callOut(f, f.def.chattiness, () => f.say(lineFor(f.def.lines, f.def.id), VISIT_TUNING.chatMs), list);
+    for (const { id, npc } of ctx.npcs) callOut(npc, NPC_CHATTER[id].chattiness, () => npc.callOut(lineFor(NPC_CHATTER[id].lines, id), VISIT_TUNING.chatMs), list);
     return list;
   };
 
@@ -809,7 +1043,8 @@ export function createAmbientVillagers(scene: Phaser.Scene, grid: WalkGrid, ctx:
   /** Mayank grabs the garden kids' ball, holds it up while they protest, then throws it back. */
   const startPrank = (): void => {
     const g = groups[0];
-    if (!mayank || !mayank.available || !g || g.ballHolder) return;
+    // Only while the kids are out playing (and Mayank is about).
+    if (!mayank || !mayank.available || !g || !g.out || g.ballHolder) return;
     const spot = nearestFree(grid, { x: g.def.ball.x + 14, y: g.def.ball.y }, 16);
     const path = spot && findPath(grid, mayank, spot);
     if (!path) return;
@@ -832,16 +1067,39 @@ export function createAmbientVillagers(scene: Phaser.Scene, grid: WalkGrid, ctx:
     );
   };
 
+  /**
+   * Who is out in `next` (world/villageSchedule.ts). On load (`instant`) it is
+   * simply so; later, everyone sets off at a random moment within
+   * SCHEDULE_STAGGER_MS, so the village empties and fills gradually.
+   */
+  const applyPhase = (next: DayPhase, instant: boolean): void => {
+    const delay = () => (instant ? 0 : rng() * SCHEDULE_STAGGER_MS);
+    for (const r of roamers) r.schedule(isOut(ROAMER_SCHEDULE[r.def.id], next), delay(), instant);
+    const later = (run: () => void) => (instant ? run() : scene.time.delayedCall(delay(), () => phase === next && run()));
+    for (const f of fishers) {
+      const out = isOut(FISHER_SCHEDULE[f.def.id], next);
+      later(() => f.setOut(out, instant));
+    }
+    for (const g of groups) {
+      const out = isOut(PLAY_GROUP_SCHEDULE[g.def.id], next);
+      later(() => g.setOut(out, instant, scene));
+    }
+  };
+
   return {
     peels,
     reactToSlip(at) {
       const near = (s: AmbientSprite | null) => s && Math.hypot(s.x - at.x, s.y - at.y) < 220;
-      if (near(golu)) golu?.apologise();
+      if (near(golu) && golu?.isOut) golu.apologise();
       if (near(mayank) && mayank?.available) mayank.say(pick(['HAHAHA! Bro!', 'Gravity wins again!', 'Did you see that?! Ha!']), 2400);
     },
     update(dtMs, frame) {
       const dt = Math.min(dtMs, MAX_STEP_MS);
       player = frame.player;
+      if (frame.phase !== phase) {
+        applyPhase(frame.phase, phase === null);
+        phase = frame.phase;
+      }
       const talking = roamers.some((r) => r.errand) || groups.some((g) => g.errands.some(Boolean)) || fishers.some((f) => f.talking);
       if (!talking) anchor = null;
       cooldownMs = Math.max(0, cooldownMs - dt);

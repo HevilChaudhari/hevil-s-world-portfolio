@@ -118,6 +118,7 @@ export class FallingLeaves {
       .setAlpha(1)
       .setVisible(true)
       // Falling: in the air, above roofs and tree tops.
-      .setDepth(DEPTH.prompt - 10);
+      // Above the world, under the time-of-day tint (leaves darken at night too).
+      .setDepth(DEPTH.lighting - 10);
   }
 }

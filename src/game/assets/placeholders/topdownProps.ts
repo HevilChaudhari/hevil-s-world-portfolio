@@ -165,6 +165,9 @@ const bench: Painter = (g) => {
   return { width: 24, height: 14 };
 };
 
+/** The lamp's glass (texture px), for its light pool at night (systems/DayCycle.ts). */
+export const LAMP_LIGHT = { x: 2, y: 2, w: 4, h: 5, radius: 22 } as const;
+
 const lamp: Painter = (g) => {
   shadow(g, 4, 27, 3, 1);
   px(g, C.ink, 3, 8, 2, 19);

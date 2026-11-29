@@ -6,7 +6,7 @@ import type { ReturnPoint } from '@/utils/villageReturn';
 import { DEPTH, PALETTE, REGISTRY_KEYS, SCENE_KEYS } from '../config/constants';
 import { MAP_ASSETS, TEXTURE_KEYS } from '../config/assetKeys';
 import { CameraDirector } from '../camera/CameraDirector';
-import { paintTexture } from '../assets/placeholders';
+import { TEXTURE_LIGHTS, paintTexture } from '../assets/placeholders';
 import { packTexturesIntoAtlas } from '../assets/textureAtlas';
 import { signboardPainter } from '../assets/placeholders/signboard';
 import { PROP_FRAMES } from '../assets/placeholders/topdownProps';
@@ -28,6 +28,10 @@ import { TILE_LAYERS, collisionGrid, duckFits, parseVillageMap, solidRects, type
 import { EventBus } from '../systems/EventBus';
 import { playBuildingEntry, playBuildingExit } from '../systems/BuildingEntry';
 import { FallingLeaves } from '../systems/FallingLeaves';
+import { DayCycle, LIGHT_MAP_KEY, type LitPane } from '../systems/DayCycle';
+import { DayEffects } from '../systems/DayEffects';
+import type { WorldLight } from '../world/lightMap';
+import { parseTimeOverride } from '../world/timeOfDay';
 import { FRAME_PACING, FramePacer, capFrameRate } from '../systems/framePacing';
 import type { DisplayInfo } from '../camera/cameraZoom';
 import { playSlip } from '../systems/PlayerSlip';
@@ -92,6 +96,8 @@ export class VillageScene extends Phaser.Scene {
   private slipping = false;
   private walkGrid!: WalkGrid;
   private leaves!: FallingLeaves;
+  private dayCycle!: DayCycle;
+  private dayEffects!: DayEffects;
   /** Removes the open doorway left by the walk-in cutscene (the game stays alive behind pages). */
   private entryCleanup: (() => void) | null = null;
   /** Touch devices only: caps the game at 30 fps if it can't hold ~45+ (see framePacing.ts). */
@@ -126,7 +132,9 @@ export class VillageScene extends Phaser.Scene {
     const interactables = [...this.placeBuildings(data), ...this.placeNpcs(data), ...this.placeSignsAndDoors(data), ...this.placeBenches(benches)];
     // Lattice of walkable feet positions, for villagers and the dog walking around.
     const walkGrid = (this.walkGrid = buildWalkGrid(data.widthPx, data.heightPx, data.tileSize, collisionGrid(json), solidRects(data), { w: NPC_SOLID.w, h: NPC_SOLID.h }));
-    this.ambient = createAmbientVillagers(this, walkGrid, { npcs: this.npcs, doors: data.buildings, seats: this.seats });
+    // Villagers go in and come out of these by time of day: building doors and cottage doors.
+    const entrances = [...data.buildings, ...data.interactables.filter((i) => i.kind === 'door')].map(({ x, y }) => ({ x, y }));
+    this.ambient = createAmbientVillagers(this, walkGrid, { npcs: this.npcs, doors: data.buildings, seats: this.seats, entrances });
     this.animals = createAnimals(this, walkGrid, (p) => duckFits(json, data.tileSize, p));
     ensurePlayerSitTexture(this);
 
@@ -153,8 +161,21 @@ export class VillageScene extends Phaser.Scene {
       intro,
       reducedMotion: () => this.registry.get(REGISTRY_KEYS.reducedMotion) === true,
     });
+    // Fireflies / stars on open water (all four neighbours water) / morning mist.
+    const openWater = this.waterTiles.filter((w) => w.mask === 15).map(({ tile }) => ({ x: tile.pixelX + tile.width / 2, y: tile.pixelY + tile.height / 2 }));
+    this.dayEffects = new DayEffects(this, openWater);
 
     this.leaves = new FallingLeaves(this);
+    const { lights, panes } = this.collectLights(data);
+    this.dayCycle = new DayCycle(this, {
+      worldWidth: data.widthPx,
+      worldHeight: data.heightPx,
+      lights,
+      panes,
+      // Dev only: ?time=morning|afternoon|evening|night (before the #) fixes the phase.
+      override: import.meta.env.DEV ? parseTimeOverride(window.location.search) : null,
+      reducedMotion: () => this.registry.get(REGISTRY_KEYS.reducedMotion) === true,
+    });
     this.indicators = new OffscreenIndicators(
       this,
       data.buildings.map(({ building, x, y }) => ({ building, name: BUILDINGS[building].name, x, y: y - BUILDING_SIZES[building].height / 2 })),
@@ -165,7 +186,7 @@ export class VillageScene extends Phaser.Scene {
 
     // Every texture is painted by now: share one atlas so the y-sorted world batches
     // into a few draw calls (phones flush on every texture change). Tilesets stay separate.
-    packTexturesIntoAtlas(this, (key) => key.startsWith(TEXTURE_KEYS.villageTiles));
+    packTexturesIntoAtlas(this, (key) => key.startsWith(TEXTURE_KEYS.villageTiles) || key === LIGHT_MAP_KEY);
 
     EventBus.emit('scene-ready', { sceneKey: SCENE_KEYS.village });
   }
@@ -195,12 +216,15 @@ export class VillageScene extends Phaser.Scene {
     const standing = Math.hypot(this.player.body.velocity.x, this.player.body.velocity.y) < 1;
     const feet = { x: this.player.x, y: this.player.feetY };
     // Sitting on a bench counts as idle: villagers may come over for a chat.
-    this.ambient?.update(delta, { player: feet, idle: standing && !locked && (this.seated !== null || !this.interactions.hasFocus) });
-    this.animals?.update(delta, feet, !standing);
+    const phase = this.dayCycle.current;
+    this.ambient?.update(delta, { phase, player: feet, idle: standing && !locked && (this.seated !== null || !this.interactions.hasFocus) });
+    this.animals?.update(delta, feet, !standing, phase);
     this.cameraDirector.update(time, delta);
     this.indicators.update(this.cameras.main, this.cameraDirector.allowsGameplay && !this.entering && !this.slipping && !this.uiLocked, this.cameraDirector.uiScale);
     this.animateScenery(delta, animate);
     this.leaves.update(delta, this.cameras.main, animate);
+    this.dayCycle.update(delta);
+    this.dayEffects.update(delta, this.cameras.main, this.dayCycle.levels, animate);
     if (!locked && !this.seated && !this.player.frozen) this.checkForPeel();
     if (this.pacer && this.cameraDirector.allowsGameplay && this.pacer.feed(this.game.loop.rawDelta)) {
       capFrameRate(this.game, FRAME_PACING.capFps);
@@ -245,6 +269,46 @@ export class VillageScene extends Phaser.Scene {
     this.waterFrame = 1 - this.waterFrame;
     const base = (this.waterFrame ? TILE.waterAlt : TILE.water) + 1; // tile.index is the gid (firstgid 1)
     for (const { tile, mask } of this.waterTiles) tile.index = base + mask;
+  }
+
+  /**
+   * Light sources painted into the buildings and props (windows, lamp heads,
+   * the forge fire) in world px, and the panes of lit glass to draw over the
+   * windows, sorted with their building. Sprites stand on their bottom centre.
+   */
+  private collectLights(data: VillageMapData): { lights: WorldLight[]; panes: LitPane[] } {
+    const lights: WorldLight[] = [];
+    const panes: LitPane[] = [];
+    const add = (texture: keyof typeof TEXTURE_LIGHTS, x: number, y: number) => {
+      const sources = TEXTURE_LIGHTS[texture];
+      if (!sources) return;
+      const frame = this.textures.getFrame(texture, 0) ?? this.textures.getFrame(texture);
+      const left = x - frame.width / 2;
+      const top = y - frame.height;
+      for (const l of sources) {
+        const rect = { x: left + l.x, y: top + l.y, w: l.w, h: l.h };
+        lights.push({ ...rect, radius: l.radius });
+        if (!l.panes) continue;
+        // Four panes around the window's cross bar.
+        const half = Math.floor(rect.w / 2);
+        const halfH = Math.floor(rect.h / 2);
+        const depth = DEPTH.world + y + 0.1;
+        for (const [px, pw] of [
+          [rect.x, half],
+          [rect.x + half + 1, rect.w - half - 1],
+        ]) {
+          for (const [py, ph] of [
+            [rect.y, halfH],
+            [rect.y + halfH + 1, rect.h - halfH - 1],
+          ]) {
+            if (pw > 0 && ph > 0) panes.push({ x: px, y: py, w: pw, h: ph, depth });
+          }
+        }
+      }
+    };
+    for (const { building, x, y } of data.buildings) add(BUILDING_ART[building].texture, x, y);
+    for (const prop of data.props) add(PROP_TEXTURES[prop.type], prop.x, prop.y);
+    return { lights, panes };
   }
 
   /** Spawn point: the exact return point, else the building's door, else the map's spawn. */

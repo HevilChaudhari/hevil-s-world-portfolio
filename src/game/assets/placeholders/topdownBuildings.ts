@@ -47,6 +47,24 @@ const X = {
 
 type WallStyle = 'plaster' | 'planks' | 'stone' | 'brick';
 
+/**
+ * A light source on a texture (texture px, top-left origin): window glass, a
+ * lamp head, a fire. `radius` = how far (world px) its light pool reaches at
+ * night; `panes` = draw warm lit glass over it (a window with a cross bar).
+ * Used by the time-of-day lighting (systems/DayCycle.ts).
+ */
+export interface TextureLight {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  radius: number;
+  panes?: boolean;
+}
+
+/** Window glass size used by windowAt (default width). */
+const WINDOW = { w: 10, h: 9 } as const;
+
 interface HouseSpec {
   width: number;
   height: number;
@@ -61,6 +79,8 @@ interface HouseSpec {
   windows: { x: number; w?: number }[];
   chimney?: { x: number; color: number };
   extras?: (g: G, s: HouseSpec, roofH: number) => void;
+  /** Light sources drawn by `extras` (e.g. a furnace), given the roof height. */
+  extraLights?: (roofH: number) => TextureLight[];
 }
 
 function roofShingles(g: G, x0: number, x1: number, y0: number, y1: number, [base, dark, light]: HouseSpec['roof']): void {
@@ -92,7 +112,7 @@ function wall(g: G, x0: number, x1: number, y0: number, y1: number, style: WallS
   g.fillStyle(0x000000, 0.18).fillRect(x0, y0, x1 - x0, 2);
 }
 
-function windowAt(g: G, x: number, y: number, w = 10, h = 9): void {
+function windowAt(g: G, x: number, y: number, w: number = WINDOW.w, h: number = WINDOW.h): void {
   px(g, X.frame, x - 1, y - 1, w + 2, h + 2);
   px(g, X.glass, x, y, w, h);
   px(g, X.glassLight, x + 1, y + 1, 2, 2);
@@ -110,8 +130,17 @@ function door(g: G, cx: number, bottom: number, w: number, h: number, color: num
   px(g, C.stoneLight, x - 2, bottom - 1, w + 4, 1); // step
 }
 
-function house(s: HouseSpec): Painter {
-  return (g) => {
+/** Lights of a house: its windows (lit glass) plus any extras. */
+function houseLights(s: HouseSpec): TextureLight[] {
+  const roofH = s.height - s.wallHeight;
+  const windows = s.windows.map((w) => ({ x: w.x, y: roofH + 4, w: w.w ?? WINDOW.w, h: WINDOW.h, radius: 10, panes: true }));
+  return [...windows, ...(s.extraLights?.(roofH) ?? [])];
+}
+
+type LitPainter = Painter & { readonly lights: readonly TextureLight[] };
+
+function house(s: HouseSpec): LitPainter {
+  const painter: Painter = (g) => {
     const { width: W, height: H } = s;
     const roofH = H - s.wallHeight;
     const inset = 3;
@@ -132,6 +161,7 @@ function house(s: HouseSpec): Painter {
     s.extras?.(g, s, roofH);
     return { width: W, height: H };
   };
+  return Object.assign(painter, { lights: houseLights(s) });
 }
 
 /** Small round sign above the door with a picture on it. */
@@ -203,6 +233,7 @@ export const forge = house({
   doorColor: C.woodDark,
   windows: [],
   chimney: { x: 54, color: X.brick },
+  extraLights: (roofH) => [{ x: 10, y: roofH + 7, w: 12, h: 10, radius: 16 }],
   extras: (g, s, roofH) => {
     // Glowing furnace window.
     px(g, C.ink, 9, roofH + 6, 14, 12);
@@ -295,7 +326,7 @@ export const cottage = house({
   windows: [{ x: 7, w: 8 }],
 });
 
-export const castle: Painter = (g) => {
+const paintCastle: Painter = (g) => {
   const { width: W, height: H } = sizes.castle;
   const stone = (x: number, y: number, w: number, h: number) => wall(g, x, x + w, y, y + h, 'stone', [X.castle, X.castleDark]);
   const battlements = (x: number, y: number, w: number) => {
@@ -353,3 +384,12 @@ export const castle: Painter = (g) => {
   px(g, C.stoneLight, gx - 6, H - 2, gateW + 12, 2);
   return { width: W, height: H };
 };
+
+export const castle: LitPainter = Object.assign(paintCastle, {
+  lights: [
+    // Keep windows (glass), lit at night.
+    ...[56, 112].map((x) => ({ x: x + 1, y: 85, w: 6, h: 8, radius: 10, panes: true })),
+    // Tower slits (already painted glowing).
+    ...[0, sizes.castle.width - 36].flatMap((x) => [48, 76].map((y) => ({ x: x + 17, y: y + 2, w: 2, h: 5, radius: 8 }))),
+  ],
+});

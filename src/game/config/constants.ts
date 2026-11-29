@@ -24,6 +24,8 @@ export const DEPTH = {
   obstacles: 2,
   /** Standing things (player, villagers, buildings, props): DEPTH.world + their base y, so lower on screen draws in front. */
   world: 10,
+  /** Time-of-day tint (systems/DayCycle.ts): everything below is lit by the phase, name tags and prompts above stay bright. */
+  lighting: 4000,
   prompt: 5000,
   /** Opening darkness / reveal circle, above everything in the world. */
   overlay: 6000,
@@ -38,6 +40,8 @@ export const REGISTRY_KEYS = {
   intro: 'intro',
   /** DisplayInfo (camera/cameraZoom.ts): canvas px per CSS px and touch input, set by GameCanvas before each resize. */
   display: 'display',
+  /** DayPhase (world/timeOfDay.ts): the village's current time of day, kept by DayCycle. */
+  dayPhase: 'dayPhase',
 } as const;
 
 /**

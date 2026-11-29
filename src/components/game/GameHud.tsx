@@ -9,6 +9,7 @@ import { useGameEvent } from '@/hooks/useGameEvent';
 import { useSiteNavigation } from '@/hooks/useSiteNavigation';
 import { ControlsHint } from './ControlsHint';
 import { GameTopBar } from './GameTopBar';
+import { DebugTimeButton } from './DebugTimeButton';
 import { InteractionPrompt } from './InteractionPrompt';
 import { DialogueBox } from './dialogue/DialogueBox';
 
@@ -66,6 +67,8 @@ export function GameHud({ touch = false, mode }: { touch?: boolean; mode: Camera
     <div className="pointer-events-none absolute inset-0">
       {/* The legend gives way to the prompt so they never overlap on small screens. */}
       {playing && <GameTopBar mode={mode} touch={touch} />}
+      {/* Dev builds only: compiled out of production. */}
+      {import.meta.env.DEV && playing && <DebugTimeButton />}
       {playing && !isLocked && !focus && !touch && <ControlsHint />}
       {playing && !isLocked && focus && <InteractionPrompt focus={focus} touch={touch} />}
       {/* Polite live region: announces what can be interacted with to screen readers. */}

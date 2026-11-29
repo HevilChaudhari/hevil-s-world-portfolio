@@ -2,14 +2,14 @@ import type Phaser from 'phaser';
 import { TEXTURE_KEYS, type TextureKey } from '../../config/assetKeys';
 import type { Painter } from './types';
 import { paintVillageTiles } from './villageTiles';
-import { PROP_PAINTERS } from './topdownProps';
-import { castle, forge, home, lab, library, vlog, workshop } from './topdownBuildings';
+import { LAMP_LIGHT, PROP_PAINTERS } from './topdownProps';
+import { castle, cottage, forge, home, lab, library, vlog, workshop, type TextureLight } from './topdownBuildings';
 import { paintPlayer } from './player';
 import { VILLAGER_PAINTERS } from './npcs';
 import { paintBall, paintFishingRod } from './fishingRod';
 import { animalPainter } from './animals';
 import { paintDust, paintSplash } from './effects';
-import { paintBanana, paintBananaPeel, paintLeaves, paintStar, rolePropPainter } from './villageFx';
+import { paintBanana, paintBananaPeel, paintFirefly, paintGlow, paintLantern, paintLeaves, paintSleep, paintMist, paintPixel, paintSparkle, paintStar, rolePropPainter } from './villageFx';
 import { gradedGraphics } from './colorGrade';
 import { paintBarrel, paintCrate, paintPromptKey, paintSignpost } from './objects';
 
@@ -68,6 +68,13 @@ const PAINTERS: Record<TextureKey, Painter> = {
   [TEXTURE_KEYS.fxDust]: paintDust,
   [TEXTURE_KEYS.fxLeaf]: paintLeaves,
   [TEXTURE_KEYS.fxStar]: paintStar,
+  [TEXTURE_KEYS.fxPixel]: paintPixel,
+  [TEXTURE_KEYS.fxFirefly]: paintFirefly,
+  [TEXTURE_KEYS.fxSparkle]: paintSparkle,
+  [TEXTURE_KEYS.fxMist]: paintMist,
+  [TEXTURE_KEYS.fxGlow]: paintGlow,
+  [TEXTURE_KEYS.lantern]: paintLantern,
+  [TEXTURE_KEYS.fxSleep]: paintSleep,
   [TEXTURE_KEYS.banana]: paintBanana,
   [TEXTURE_KEYS.bananaPeel]: paintBananaPeel,
   [TEXTURE_KEYS.roleGuide]: rolePropPainter('guide'),
@@ -75,6 +82,24 @@ const PAINTERS: Record<TextureKey, Painter> = {
   [TEXTURE_KEYS.roleQaEngineer]: rolePropPainter('qaEngineer'),
   [TEXTURE_KEYS.roleLibrarian]: rolePropPainter('librarian'),
   [TEXTURE_KEYS.roleVideoCreator]: rolePropPainter('videoCreator'),
+};
+
+export type { TextureLight };
+
+/**
+ * Light sources painted into textures (windows, lamp heads, fires), by texture
+ * key; the time-of-day lighting lights them up at night (systems/DayCycle.ts).
+ */
+export const TEXTURE_LIGHTS: Partial<Record<TextureKey, readonly TextureLight[]>> = {
+  [TEXTURE_KEYS.bldHome]: home.lights,
+  [TEXTURE_KEYS.bldWorkshop]: workshop.lights,
+  [TEXTURE_KEYS.bldForge]: forge.lights,
+  [TEXTURE_KEYS.bldLab]: lab.lights,
+  [TEXTURE_KEYS.bldLibrary]: library.lights,
+  [TEXTURE_KEYS.bldVlog]: vlog.lights,
+  [TEXTURE_KEYS.bldCastle]: castle.lights,
+  [TEXTURE_KEYS.propCottage]: cottage.lights,
+  [TEXTURE_KEYS.propLamp]: [LAMP_LIGHT],
 };
 
 /**
