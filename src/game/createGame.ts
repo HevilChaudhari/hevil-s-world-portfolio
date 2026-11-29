@@ -3,6 +3,7 @@ import type { ReturnPoint } from '@/utils/villageReturn';
 import { createGameConfig } from './config/gameConfig';
 import { REGISTRY_KEYS } from './config/constants';
 import { TEXTURE_KEYS } from './config/assetKeys';
+import type { DisplayInfo } from './camera/cameraZoom';
 
 export interface CreateGameOptions {
   reducedMotion: boolean;
@@ -12,6 +13,8 @@ export interface CreateGameOptions {
   intro: boolean;
   /** Initial canvas size (canvas px). */
   size: { width: number; height: number };
+  /** Canvas px per CSS px and touch input; GameCanvas updates the registry copy on resize. */
+  display: DisplayInfo;
 }
 
 declare global {
@@ -29,6 +32,7 @@ export function createGame(parent: HTMLElement, options: CreateGameOptions): Pha
   game.registry.set(REGISTRY_KEYS.reducedMotion, options.reducedMotion);
   game.registry.set(REGISTRY_KEYS.spawn, options.spawn);
   game.registry.set(REGISTRY_KEYS.intro, options.intro);
+  game.registry.set(REGISTRY_KEYS.display, options.display);
   releaseEngineResourcesOnDestroy(game);
   removeVisibilityHandlerOnDestroy(game);
 

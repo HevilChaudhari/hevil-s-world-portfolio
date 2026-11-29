@@ -36,6 +36,8 @@ export const REGISTRY_KEYS = {
   spawn: 'spawn',
   /** boolean: start with the opening darkness + reveal (first village visit per page load). */
   intro: 'intro',
+  /** DisplayInfo (camera/cameraZoom.ts): canvas px per CSS px and touch input, set by GameCanvas before each resize. */
+  display: 'display',
 } as const;
 
 /**

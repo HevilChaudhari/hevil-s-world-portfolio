@@ -1,8 +1,13 @@
 import Phaser from 'phaser';
 import { EventBus } from '../systems/EventBus';
 import { isGameplayMode, type CameraMode } from './cameraMode';
+import { REGISTRY_KEYS } from '../config/constants';
 import {
+  DEFAULT_DISPLAY,
   computeZoomLevels,
+  minVisibleWidthFor,
+  uiScaleFor,
+  type DisplayInfo,
   easeInOutCubic,
   easeInQuad,
   easeOutCubic,
@@ -16,13 +21,18 @@ import { RevealOverlay } from './RevealOverlay';
 /** Opening reveal length (circle grows past the screen edges while zooming out). */
 const REVEAL_MS = 2600;
 const WHEEL_ZOOM_MS = 180;
-/** Pointer travel (canvas px) before a press counts as a camera drag. */
+/** Pointer travel (CSS px) before a press counts as a camera drag; fingers wobble more than mice. */
 const DRAG_THRESHOLD = 6;
-/** A drag that ends this close (canvas px) to the follow position just resumes following. */
+const TOUCH_DRAG_THRESHOLD = 12;
+/** A drag that ends this close (CSS px) to the follow position just resumes following. */
 const RESUME_FOLLOW_DISTANCE = 24;
+/** Player travel (world px) while the camera is panned on a touch screen before it glides back to follow. */
+const TOUCH_REFOCUS_DISTANCE = 6;
 /** Mouse wheels report ~100 per notch; trackpads report many small deltas. */
 const WHEEL_STEP = 80;
+/** Follow smoothing per 60 Hz frame; scaled by the real frame time so slow or uneven frames don't make the camera lag or surge. */
 const FOLLOW_LERP = 0.12;
+const FRAME_60_MS = 1000 / 60;
 /** Deadzone (world px): small steps don't move the camera, so it never jitters. */
 const DEADZONE = { width: 24, height: 16 };
 
@@ -87,6 +97,10 @@ export class CameraDirector {
   private pinch: Pinch | null = null;
   private wheelAccumulator = 0;
   private readonly touches = new Map<number, Target>();
+  /** Player position when the camera last left follow (touch: walking away glides it back). */
+  private panStart: Target | null = null;
+  /** Canvas width at the last viewport update: height-only resizes keep the zoom. */
+  private viewWidth = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -98,6 +112,7 @@ export class CameraDirector {
     this.overlay = new RevealOverlay(scene);
     this.mode = options.intro ? 'intro' : 'gameplay';
     this.applyViewport();
+    this.viewWidth = this.camera.width;
 
     if (this.mode === 'intro') {
       this.camera.setZoom(this.levels.intro);
@@ -118,10 +133,22 @@ export class CameraDirector {
     return isGameplayMode(this.mode);
   }
 
+  /** Canvas px per CSS px for screen-space UI (insets, thresholds); see uiScaleFor. */
+  get uiScale(): number {
+    return uiScaleFor(this.display);
+  }
+
+  private get display(): DisplayInfo {
+    return (this.scene.registry.get(REGISTRY_KEYS.display) as DisplayInfo | undefined) ?? DEFAULT_DISPLAY;
+  }
+
   /** Call once per frame after the player moved. */
   update(time: number, delta: number): void {
     const animate = !this.options.reducedMotion();
     if (this.zoomTween) this.stepZoomTween(delta);
+    const lerp = 1 - (1 - FOLLOW_LERP) ** (Math.min(delta, 100) / FRAME_60_MS);
+    this.camera.setLerp(lerp, lerp);
+    this.refocusIfWalkingAway();
 
     switch (this.mode) {
       case 'intro':
@@ -152,6 +179,20 @@ export class CameraDirector {
     }
     this.follow();
     this.setMode('gameplay');
+  }
+
+  /**
+   * Touch: a stray finger on the village pans the camera and stops it following,
+   * and with the d-pad there is no mouse handy to press "Focus". Once the player
+   * walks a few steps, glide back and follow again.
+   */
+  private refocusIfWalkingAway(): void {
+    if (this.mode !== 'panned' || !this.display.touch || this.drag?.moved || this.pinch || this.zoomTween) return;
+    if (!this.panStart) {
+      this.panStart = { x: this.target.x, y: this.target.y };
+      return;
+    }
+    if (Math.hypot(this.target.x - this.panStart.x, this.target.y - this.panStart.y) >= TOUCH_REFOCUS_DISTANCE) this.startFocus();
   }
 
   // ---- intro & reveal ----------------------------------------------------
@@ -260,6 +301,7 @@ export class CameraDirector {
 
   private enterPanned(): void {
     if (this.mode === 'panned') return;
+    this.panStart = { x: this.target.x, y: this.target.y };
     this.focusGlide = null;
     this.camera.stopFollow();
     this.setMode('panned');
@@ -293,7 +335,8 @@ export class CameraDirector {
     const dx = pointer.x - drag.startX;
     const dy = pointer.y - drag.startY;
     if (!drag.moved) {
-      if (Math.hypot(dx, dy) < DRAG_THRESHOLD) return;
+      const threshold = (pointer.wasTouch ? TOUCH_DRAG_THRESHOLD : DRAG_THRESHOLD) * this.uiScale;
+      if (Math.hypot(dx, dy) < threshold) return;
       drag.moved = true;
       // Start from where the camera is now (follow may have moved it since the press).
       drag.scrollX = this.camera.scrollX + dx / this.camera.zoom;
@@ -312,10 +355,12 @@ export class CameraDirector {
       return;
     }
     if (this.drag?.id !== pointer.id) return;
+    // Measure "walking away" from where the player is when the finger lifts.
+    if (this.panStart) this.panStart = { x: this.target.x, y: this.target.y };
     const moved = this.drag.moved;
     this.endDrag();
     // A tiny nudge that left the camera where follow would put it: keep following.
-    if (moved && this.mode === 'panned' && this.distanceFromFollow() < RESUME_FOLLOW_DISTANCE) {
+    if (moved && this.mode === 'panned' && this.distanceFromFollow() < RESUME_FOLLOW_DISTANCE * this.uiScale) {
       this.follow();
       this.setMode('gameplay');
     }
@@ -396,15 +441,29 @@ export class CameraDirector {
   private applyViewport(): void {
     const { width, height } = this.camera;
     const { worldWidth, worldHeight } = this.options;
-    this.levels = computeZoomLevels(width, height, worldWidth, worldHeight);
+    this.levels = computeZoomLevels(width, height, worldWidth, worldHeight, minVisibleWidthFor(this.display));
     this.camera.setBounds(0, 0, worldWidth, worldHeight);
-    this.introRadius = Phaser.Math.Clamp(Math.min(width, height) * 0.24, 70, 240);
+    const ui = this.uiScale;
+    this.introRadius = Phaser.Math.Clamp(Math.min(width, height) * 0.24, 70 * ui, 240 * ui);
   }
 
   private onResize = (gameSize: Phaser.Structs.Size): void => {
+    const previousZoom = this.zoomTween?.to ?? this.camera.zoom;
+    const heightOnly = gameSize.width === this.viewWidth;
     this.camera.setSize(gameSize.width, gameSize.height);
     this.applyViewport();
+    this.viewWidth = gameSize.width;
     this.zoomTween = null;
+    // Mobile browser bars and on-screen keyboards change only the height: keep the view as it is.
+    if (heightOnly && this.mode !== 'intro' && this.mode !== 'revealing' && Number.isInteger(previousZoom) && previousZoom >= this.levels.min && previousZoom <= this.levels.max) {
+      this.zoomOffset = previousZoom - this.levels.gameplay;
+      this.camera.setZoom(previousZoom);
+      if (this.mode === 'panned') {
+        this.camera.scrollX = this.camera.clampX(this.camera.scrollX);
+        this.camera.scrollY = this.camera.clampY(this.camera.scrollY);
+      }
+      return;
+    }
     if (this.mode === 'intro') {
       this.camera.setZoom(this.levels.intro);
       this.centerOnTarget();

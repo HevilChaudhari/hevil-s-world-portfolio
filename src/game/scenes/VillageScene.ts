@@ -7,6 +7,7 @@ import { DEPTH, PALETTE, REGISTRY_KEYS, SCENE_KEYS } from '../config/constants';
 import { MAP_ASSETS, TEXTURE_KEYS } from '../config/assetKeys';
 import { CameraDirector } from '../camera/CameraDirector';
 import { paintTexture } from '../assets/placeholders';
+import { packTexturesIntoAtlas } from '../assets/textureAtlas';
 import { signboardPainter } from '../assets/placeholders/signboard';
 import { PROP_FRAMES } from '../assets/placeholders/topdownProps';
 import { ROLE_PROPS } from '../assets/placeholders/villageFx';
@@ -27,6 +28,8 @@ import { TILE_LAYERS, collisionGrid, duckFits, parseVillageMap, solidRects, type
 import { EventBus } from '../systems/EventBus';
 import { playBuildingEntry, playBuildingExit } from '../systems/BuildingEntry';
 import { FallingLeaves } from '../systems/FallingLeaves';
+import { FRAME_PACING, FramePacer, capFrameRate } from '../systems/framePacing';
+import type { DisplayInfo } from '../camera/cameraZoom';
 import { playSlip } from '../systems/PlayerSlip';
 import type { Peel } from '../entities/BananaPeels';
 import { OffscreenIndicators } from '../ui/OffscreenIndicators';
@@ -89,6 +92,8 @@ export class VillageScene extends Phaser.Scene {
   private slipping = false;
   private walkGrid!: WalkGrid;
   private leaves!: FallingLeaves;
+  /** Touch devices only: caps the game at 30 fps if it can't hold ~45+ (see framePacing.ts). */
+  private pacer: FramePacer | null = null;
 
   constructor() {
     super(SCENE_KEYS.village);
@@ -103,6 +108,7 @@ export class VillageScene extends Phaser.Scene {
     this.seated = null;
     this.playerTalkMs = 0;
     this.animating = true;
+    this.pacer = (this.registry.get(REGISTRY_KEYS.display) as DisplayInfo | undefined)?.touch ? new FramePacer() : null;
 
     const json = this.cache.tilemap.get(MAP_ASSETS.village.key).data as TiledMapJson;
     const data = parseVillageMap(json);
@@ -155,6 +161,10 @@ export class VillageScene extends Phaser.Scene {
 
     if (!intro && returnPoint) this.exitBuildingIfAtDoor(returnPoint.building, spawn);
 
+    // Every texture is painted by now: share one atlas so the y-sorted world batches
+    // into a few draw calls (phones flush on every texture change). Tilesets stay separate.
+    packTexturesIntoAtlas(this, (key) => key.startsWith(TEXTURE_KEYS.villageTiles));
+
     EventBus.emit('scene-ready', { sceneKey: SCENE_KEYS.village });
   }
 
@@ -186,10 +196,14 @@ export class VillageScene extends Phaser.Scene {
     this.ambient?.update(delta, { player: feet, idle: standing && !locked && (this.seated !== null || !this.interactions.hasFocus) });
     this.animals?.update(delta, feet, !standing);
     this.cameraDirector.update(time, delta);
-    this.indicators.update(this.cameras.main, this.cameraDirector.allowsGameplay && !this.entering && !this.slipping && !this.uiLocked);
+    this.indicators.update(this.cameras.main, this.cameraDirector.allowsGameplay && !this.entering && !this.slipping && !this.uiLocked, this.cameraDirector.uiScale);
     this.animateScenery(delta, animate);
     this.leaves.update(delta, this.cameras.main, animate);
     if (!locked && !this.seated && !this.player.frozen) this.checkForPeel();
+    if (this.pacer && this.cameraDirector.allowsGameplay && this.pacer.feed(this.game.loop.rawDelta)) {
+      capFrameRate(this.game, FRAME_PACING.capFps);
+      this.pacer = null;
+    }
   }
 
   // ---- map ---------------------------------------------------------------------

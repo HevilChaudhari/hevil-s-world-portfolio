@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type Phaser from 'phaser';
 import { createGame } from '@/game/createGame';
 import { isGameplayMode, type CameraMode, type IntroAnchor } from '@/game/camera/cameraMode';
-import { computeRenderScale } from '@/game/camera/cameraZoom';
+import { computeRenderResolution, type DisplayInfo } from '@/game/camera/cameraZoom';
 import { REGISTRY_KEYS } from '@/game/config/constants';
 import { useGameEvent } from '@/hooks/useGameEvent';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -14,12 +14,19 @@ import { GameHud } from './GameHud';
 import { IntroOverlay } from './IntroOverlay';
 import { TouchControls } from './TouchControls';
 
-/** Canvas size (canvas px) and CSS scale for a host element. */
-function measure(host: HTMLElement) {
-  const width = Math.max(1, host.clientWidth);
-  const height = Math.max(1, host.clientHeight);
-  const scale = computeRenderScale(width, height);
-  return { scale, width: Math.ceil(width / scale), height: Math.ceil(height / scale) };
+/**
+ * Canvas size (canvas px) for the host element. Touch screens render at a whole
+ * fraction of the real device pixels (see computeRenderResolution); `device` is
+ * the exact device-pixel size when ResizeObserver reports it.
+ */
+function measure(host: HTMLElement, touch: boolean, device?: { width: number; height: number } | null) {
+  return computeRenderResolution(host.clientWidth, host.clientHeight, window.devicePixelRatio || 1, touch, device);
+}
+
+/** Exact device-pixel size of an observed element, where the browser supports it (not Safari). */
+function deviceSize(entry: ResizeObserverEntry | undefined): { width: number; height: number } | null {
+  const box = entry?.devicePixelContentBoxSize?.[0];
+  return box ? { width: box.inlineSize, height: box.blockSize } : null;
 }
 
 /**
@@ -36,6 +43,9 @@ export function GameCanvas() {
   const [ready, setReady] = useState(false);
   const [renderScale, setRenderScale] = useState(1);
   const touch = useTouchInput();
+  // Read by the resize handler, which lives for the whole game; refit when it changes (touch laptops).
+  const touchRef = useRef(touch);
+  const refitRef = useRef<(() => void) | null>(null);
   // Decided once per mount, so a StrictMode double mount starts both games the same way.
   const [intro] = useState(shouldPlayIntro);
   const [mode, setMode] = useState<CameraMode>(intro ? 'intro' : 'gameplay');
@@ -54,31 +64,51 @@ export function GameCanvas() {
     const host = hostRef.current;
     if (!host) return;
 
-    const initial = measure(host);
+    const initial = measure(host, touchRef.current);
+    const display = (pxPerCss: number): DisplayInfo => ({ pxPerCss, touch: touchRef.current });
     const game = createGame(host, {
       reducedMotion: getInitialReducedMotion(),
       spawn: readReturnPoint(),
       intro,
       size: { width: initial.width, height: initial.height },
+      display: display(initial.pxPerCss),
     });
     gameRef.current = game;
 
+    let device: { width: number; height: number } | null = null;
     const fit = () => {
-      const next = measure(host);
+      const next = measure(host, touchRef.current, device);
+      // Before the resize: the camera reads it while handling RESIZE.
+      game.registry.set(REGISTRY_KEYS.display, display(next.pxPerCss));
       if (game.scale.width !== next.width || game.scale.height !== next.height) game.scale.resize(next.width, next.height);
-      game.scale.setZoom(next.scale);
-      setRenderScale(next.scale);
+      game.scale.setZoom(1 / next.pxPerCss);
+      setRenderScale(1 / next.pxPerCss);
     };
-    const observer = new ResizeObserver(fit);
-    observer.observe(host);
+    refitRef.current = fit;
+    const observer = new ResizeObserver((entries) => {
+      device = deviceSize(entries[0]);
+      fit();
+    });
+    try {
+      // Also fires when only devicePixelRatio changes (browser zoom, moving to another screen).
+      observer.observe(host, { box: 'device-pixel-content-box' });
+    } catch {
+      observer.observe(host);
+    }
     game.events.once('ready', fit);
 
     return () => {
+      refitRef.current = null;
       observer.disconnect();
       game.destroy(true);
       gameRef.current = null;
     };
   }, [intro]);
+
+  useEffect(() => {
+    touchRef.current = touch;
+    refitRef.current?.();
+  }, [touch]);
 
   // Keep the game informed if the OS setting changes while it runs.
   useEffect(() => {

@@ -29,7 +29,9 @@ export function ensureBuildingBadge(scene: Phaser.Scene, key: string, buildingTe
   cells((d, x, y) => d <= c - 2.5 && x + y < n - 4, COLORS.face);
 
   // The building standing on grass, clipped to the face.
-  const source = scene.textures.get(buildingTexture).getSourceImage() as CanvasImageSource & { width: number; height: number };
+  // Read through the base frame: the texture may already live in the shared atlas (textureAtlas.ts).
+  const art = scene.textures.getFrame(buildingTexture);
+  const source = { image: art.source.image as CanvasImageSource, x: art.cutX, y: art.cutY, width: art.cutWidth, height: art.cutHeight };
   const inner = (c - 2.5) * BLOCK;
   const box = BADGE_PX - 6 * BLOCK;
   const scale = Math.min(box / source.width, (box * 0.8) / source.height);
@@ -43,7 +45,7 @@ export function ensureBuildingBadge(scene: Phaser.Scene, key: string, buildingTe
   ctx.clip();
   ctx.fillStyle = COLORS.grass;
   ctx.fillRect(0, bottom - 3, BADGE_PX, BADGE_PX);
-  ctx.drawImage(source, 0, 0, source.width, source.height, left, bottom - h, w, h);
+  ctx.drawImage(source.image, source.x, source.y, source.width, source.height, left, bottom - h, w, h);
   ctx.restore();
 
   // Ring: gold inside a dark outline, in chunky pixels so it reads as pixel art.
