@@ -3,6 +3,7 @@ import type { CameraMode, IntroAnchor } from '../camera/cameraMode';
 import type { SceneKey } from '../config/constants';
 import type { InteractionFocus, InteractionTriggered } from '../interactions/types';
 import type { VirtualButtons } from './VirtualInput';
+import type { ReturnPoint } from '@/utils/villageReturn';
 
 /**
  * Typed contract for every message that crosses the Phaser <-> React boundary.
@@ -38,6 +39,11 @@ export interface GameEventMap {
   'ui-intro-start': null;
   /** "Focus on player": glide the camera back and resume following. */
   'ui-camera-focus': null;
+  /**
+   * The village is shown again after a content page (the game stayed alive, paused):
+   * put the player at `spawn` (walking out of the door when it is a building's) and look at them.
+   */
+  'ui-village-resume': { spawn: ReturnPoint | null };
 }
 
 export type GameEventName = keyof GameEventMap;

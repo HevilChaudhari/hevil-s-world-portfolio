@@ -3,9 +3,10 @@ import { createContext, useContext } from 'react';
 export interface TransitionApi {
   /**
    * Covers the screen with the pixel transition, runs `midpoint` (navigate,
-   * teleport...) while covered, then uncovers. Instant under reduced motion.
+   * teleport...) while covered, waits for `settle` (if given, e.g. the new
+   * route rendered), then uncovers. Instant under reduced motion.
    */
-  run: (midpoint: () => void) => void;
+  run: (midpoint: () => void, settle?: () => Promise<void>) => void;
   /** Navigate to a route with the transition. */
   go: (to: string) => void;
 }

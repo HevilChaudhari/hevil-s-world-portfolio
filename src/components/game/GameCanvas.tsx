@@ -4,6 +4,8 @@ import { createGame } from '@/game/createGame';
 import { isGameplayMode, type CameraMode, type IntroAnchor } from '@/game/camera/cameraMode';
 import { computeRenderResolution, type DisplayInfo } from '@/game/camera/cameraZoom';
 import { REGISTRY_KEYS } from '@/game/config/constants';
+import { EventBus } from '@/game/systems/EventBus';
+import { preloadAllPages } from '@/app/pageComponents';
 import { useGameEvent } from '@/hooks/useGameEvent';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useTouchInput } from '@/hooks/useTouchInput';
@@ -29,13 +31,24 @@ function deviceSize(entry: ResizeObserverEntry | undefined): { width: number; he
   return box ? { width: box.inlineSize, height: box.blockSize } : null;
 }
 
+interface GameCanvasProps {
+  /**
+   * False while a content page is shown: the game stays alive but paused (no
+   * updates, no rendering, keyboard released) and the HUD is unmounted. Turning
+   * true again resumes it and puts the player at the return point.
+   */
+  active?: boolean;
+  /** The browser dropped the WebGL context (memory pressure on phones): the host rebuilds the game. */
+  onContextLost?: () => void;
+}
+
 /**
  * Hosts the Phaser game inside React. Owns the game's lifecycle (create on mount,
  * destroy on unmount) and keeps the canvas the size of its container (the whole
- * viewport on the home page); the camera does the pixel-perfect zooming. Lays the
- * opening intro, HUD and touch controls over it.
+ * viewport); the camera does the pixel-perfect zooming. Lays the opening intro,
+ * HUD and touch controls over it. VillageHost keeps it mounted across pages.
  */
-export function GameCanvas() {
+export function GameCanvas({ active = true, onContextLost }: GameCanvasProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
   const reducedMotion = useReducedMotion();
@@ -52,7 +65,15 @@ export function GameCanvas() {
   const [anchor, setAnchor] = useState<IntroAnchor | null>(null);
 
   useGameEvent('loading-progress', setProgress);
-  useGameEvent('scene-ready', () => setReady(true));
+  useGameEvent('scene-ready', () => {
+    setReady(true);
+    // The village is up: fetch the pages' code in the background so opening one is instant.
+    preloadAllPages();
+  });
+  const onContextLostRef = useRef(onContextLost);
+  useEffect(() => {
+    onContextLostRef.current = onContextLost;
+  }, [onContextLost]);
   useGameEvent('intro-anchor', setAnchor);
   useGameEvent('camera-mode', (next) => {
     setMode(next);
@@ -96,8 +117,12 @@ export function GameCanvas() {
       observer.observe(host);
     }
     game.events.once('ready', fit);
+    const contextLost = () => onContextLostRef.current?.();
+    game.canvas.addEventListener('webglcontextlost', contextLost);
 
     return () => {
+      // First: destroying the game releases the context on purpose (createGame.ts).
+      game.canvas.removeEventListener('webglcontextlost', contextLost);
       refitRef.current = null;
       observer.disconnect();
       game.destroy(true);
@@ -109,6 +134,26 @@ export function GameCanvas() {
     touchRef.current = touch;
     refitRef.current?.();
   }, [touch]);
+
+  // Hidden behind a content page: pause; shown again: resume where the visitor returns.
+  const hiddenRef = useRef(false);
+  useEffect(() => {
+    const game = gameRef.current;
+    if (!game) return;
+    const keyboard = game.input.keyboard;
+    if (!active) {
+      hiddenRef.current = true;
+      // Stop capturing arrows/Space (they scroll the page) and stop all game work.
+      if (keyboard) keyboard.enabled = false;
+      game.pause();
+      return;
+    }
+    if (!hiddenRef.current) return;
+    hiddenRef.current = false;
+    if (keyboard) keyboard.enabled = true;
+    game.resume();
+    EventBus.emit('ui-village-resume', { spawn: readReturnPoint() });
+  }, [active]);
 
   // Keep the game informed if the OS setting changes while it runs.
   useEffect(() => {
@@ -126,15 +171,15 @@ export function GameCanvas() {
         role="application"
         aria-label="Hevil's World village game"
       />
-      {ready ? (
+      {!ready && <LoadingScreen progress={progress} />}
+      {/* HUD, controls and intro only while shown: they listen to keys on window. */}
+      {ready && active && (
         <div className="pointer-events-none absolute inset-0">
           <GameHud touch={touch} mode={mode} />
         </div>
-      ) : (
-        <LoadingScreen progress={progress} />
       )}
-      {ready && touch && isGameplayMode(mode) && <TouchControls />}
-      {showIntro && <IntroOverlay anchor={anchor} scale={renderScale} leaving={mode === 'revealing'} touch={touch} />}
+      {ready && active && touch && isGameplayMode(mode) && <TouchControls />}
+      {showIntro && active && <IntroOverlay anchor={anchor} scale={renderScale} leaving={mode === 'revealing'} touch={touch} />}
     </div>
   );
 }

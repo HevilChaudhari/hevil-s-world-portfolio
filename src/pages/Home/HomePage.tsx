@@ -1,11 +1,10 @@
-import { lazy, Suspense } from 'react';
-import { LoadingScreen } from '@/components/game/LoadingScreen';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 
-// The game (and Phaser) only downloads when the village is actually shown.
-const GameCanvas = lazy(() => import('@/components/game/GameCanvas').then((m) => ({ default: m.GameCanvas })));
-
-/** The village fills the whole viewport (the site header is hidden here; the game has its own menu button). */
+/**
+ * The home route. The village itself is drawn by VillageHost (in SiteLayout),
+ * which keeps the game alive while content pages are open; this section only
+ * holds the full-viewport space and the page heading under it.
+ */
 export default function HomePage() {
   useDocumentTitle();
 
@@ -14,11 +13,6 @@ export default function HomePage() {
       <h1 id="home-title" className="sr-only">
         Hevil&apos;s World: explore the village
       </h1>
-      <div className="absolute inset-0">
-        <Suspense fallback={<LoadingScreen progress={0} />}>
-          <GameCanvas />
-        </Suspense>
-      </div>
     </section>
   );
 }

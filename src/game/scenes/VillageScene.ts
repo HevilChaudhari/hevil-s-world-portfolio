@@ -92,6 +92,8 @@ export class VillageScene extends Phaser.Scene {
   private slipping = false;
   private walkGrid!: WalkGrid;
   private leaves!: FallingLeaves;
+  /** Removes the open doorway left by the walk-in cutscene (the game stays alive behind pages). */
+  private entryCleanup: (() => void) | null = null;
   /** Touch devices only: caps the game at 30 fps if it can't hold ~45+ (see framePacing.ts). */
   private pacer: FramePacer | null = null;
 
@@ -299,6 +301,7 @@ export class VillageScene extends Phaser.Scene {
         this.uiLocked = open;
       }),
       EventBus.on('ui-travel', ({ building }) => this.teleportTo(this.resolveSpawn({ building }))),
+      EventBus.on('ui-village-resume', ({ spawn }) => this.resumeFromPage(spawn)),
     ];
     const cleanup = () => {
       unsubscribers.forEach((off) => off());
@@ -422,7 +425,32 @@ export class VillageScene extends Phaser.Scene {
     const open = () => EventBus.emit('building-entered', { building, x, y: y + RETURN_OFFSET });
     if (this.registry.get(REGISTRY_KEYS.reducedMotion) === true) return open();
     this.entering = true;
-    playBuildingEntry(this, this.player, doorRect(building, x, y), open, () => this.playerTag.setVisible(false));
+    this.entryCleanup = playBuildingEntry(this, this.player, doorRect(building, x, y), open, () => this.playerTag.setVisible(false));
+  }
+
+  /**
+   * Back from a content page: the game was paused, not rebuilt. Undo the walk-in
+   * (the player went through a door and faded out), put the player at the return
+   * point and walk out of the door when it is a building's, like a fresh load.
+   */
+  private resumeFromPage(point: ReturnPoint | null): void {
+    this.keyboardInput.reset();
+    // Mid-slip (the menu was used while lying down): let the slip finish where it is.
+    if (this.slipping) return;
+    this.entryCleanup?.();
+    this.entryCleanup = null;
+    this.tweens.killTweensOf(this.player);
+    if (this.seated) {
+      this.seats.release('player');
+      this.seated = null;
+    }
+    this.entering = false;
+    const spawn = this.resolveSpawn(point);
+    this.player.unfreeze(spawn.x, spawn.y);
+    this.player.playIdle('down');
+    this.playerTag.setVisible(true);
+    this.cameraDirector.snapToPlayer();
+    if (point && this.registry.get(REGISTRY_KEYS.reducedMotion) !== true) this.exitBuildingIfAtDoor(point.building, spawn);
   }
 
   /**

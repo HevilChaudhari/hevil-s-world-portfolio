@@ -4,6 +4,8 @@ import { MainNav } from '@/components/navigation/MainNav';
 import { SiteMenu } from '@/components/navigation/SiteMenu';
 import { ROUTES } from '@/app/routes';
 import { isPlainClick, useSiteNavigation } from '@/hooks/useSiteNavigation';
+import { VillageHost } from '@/components/game/VillageHost';
+import { LoadErrorBoundary } from './LoadErrorBoundary';
 
 /** Scroll to the top whenever the route changes (HashRouter has no scroll restoration). */
 function useScrollTopOnNavigate() {
@@ -17,7 +19,8 @@ export function SiteLayout() {
   useScrollTopOnNavigate();
   const { goToVillage } = useSiteNavigation();
   // The village is full-screen; its own top bar has the menu.
-  const onVillage = useLocation().pathname === ROUTES.home;
+  const { pathname } = useLocation();
+  const onVillage = pathname === ROUTES.home;
 
   return (
     <div className="flex min-h-dvh flex-col bg-night text-parchment">
@@ -48,10 +51,15 @@ export function SiteLayout() {
         </header>
       )}
       <main id="main" tabIndex={-1} className="flex flex-1 flex-col outline-none">
-        <Suspense fallback={<p className="p-6 font-pixel text-sm">Loading…</p>}>
-          <Outlet />
-        </Suspense>
+        {/* Reset per route: a page that failed to load doesn't keep the next one blank. */}
+        <LoadErrorBoundary resetKey={pathname} onBackToVillage={() => goToVillage()}>
+          <Suspense fallback={<p className="p-6 font-pixel text-sm">Loading…</p>}>
+            <Outlet />
+          </Suspense>
+        </LoadErrorBoundary>
       </main>
+      {/* The village lives outside the routes so it survives visits to content pages. */}
+      <VillageHost />
       <SiteMenu />
     </div>
   );

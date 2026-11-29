@@ -56,6 +56,11 @@ export class KeyboardInput {
     scene.events.once(Phaser.Scenes.Events.DESTROY, () => this.destroy());
   }
 
+  /** Forget held keys (e.g. after the village was hidden behind a page). */
+  reset(): void {
+    this.keyboard.resetKeys();
+  }
+
   read(): InputState {
     const k = this.keys;
     const justDown = Phaser.Input.Keyboard.JustDown;

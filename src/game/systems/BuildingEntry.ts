@@ -15,8 +15,16 @@ export const ENTRY_TUNING = { walkSpeed: 70, doorOpenMs: 180, stepInPx: 7, stepI
  * runs (the scene opens the building's page). Physics is off meanwhile, so
  * nothing can push the player around; the page navigation tears the scene down.
  */
-export function playBuildingEntry(scene: Phaser.Scene, player: Player, door: { x: number; y: number; width: number; height: number }, done: () => void, onStepIn?: () => void): void {
+export function playBuildingEntry(
+  scene: Phaser.Scene,
+  player: Player,
+  door: { x: number; y: number; width: number; height: number },
+  done: () => void,
+  onStepIn?: () => void,
+): () => void {
   player.freeze();
+  // The village stays alive while a page is open: returning removes the open doorway.
+  let doorway: Phaser.GameObjects.Rectangle | null = null;
   const front = { x: door.x, y: door.y + 3 };
   const dist = Math.hypot(front.x - player.x, front.y - player.feetY);
   const toFront = scene.tweens.add({
@@ -31,7 +39,7 @@ export function playBuildingEntry(scene: Phaser.Scene, player: Player, door: { x
   toFront.on('complete', () => {
     player.playIdle('up');
     // The door swings open: a dark doorway over the painted door.
-    const doorway = scene.add
+    doorway = scene.add
       .rectangle(door.x, door.y - DOOR_STEP, door.width, door.height, 0x1f1620)
       .setOrigin(0.5, 1)
       .setDepth(DEPTH.world + door.y + 0.2)
@@ -55,6 +63,12 @@ export function playBuildingEntry(scene: Phaser.Scene, player: Player, door: { x
       },
     });
   });
+  return () => {
+    toFront.stop();
+    if (doorway) scene.tweens.killTweensOf(doorway);
+    doorway?.destroy();
+    doorway = null;
+  };
 }
 
 /** Timings of the walk-out cutscene (ms). */
