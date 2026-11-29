@@ -20,7 +20,8 @@ const TARGET_LEVEL = 0.55;
 /**
  * Warm light in the doorway of a building the player walks up to (and on the
  * building they are being guided to), so it reads as "you can go in here".
- * Additive light above the time-of-day lighting (like the lamp halos), so it shows at night too.
+ * Y-sorted with the building (just above it), so the player and villagers
+ * standing in front of the door always draw over the glow, never behind it.
  */
 export class DoorGlow {
   private readonly glows: { door: GlowDoor; image: Phaser.GameObjects.Image }[];
@@ -33,7 +34,8 @@ export class DoorGlow {
       const image = scene.add
         .image(door.x, door.y, key)
         .setOrigin(0.5, 1)
-        .setDepth(DEPTH.lighting + 0.5)
+        // Building = world + y, its lit window glass + 0.1: the glow sits on the door, under anyone in front.
+        .setDepth(DEPTH.world + door.y + 0.2)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setVisible(false);
       return { door, image };
