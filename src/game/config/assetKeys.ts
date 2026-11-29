@@ -57,6 +57,7 @@ export const TEXTURE_KEYS = {
   npcPostman: 'npc-postman',
   npcFisher: 'npc-fisher',
   npcFisherKid: 'npc-fisher-kid',
+  npcPondFisher: 'npc-pond-fisher',
   npcKidRed: 'npc-kid-red',
   npcKidBlue: 'npc-kid-blue',
   npcKidGreen: 'npc-kid-green',

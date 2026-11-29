@@ -1,17 +1,23 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BUILDINGS } from '@/data/buildings';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BUILDINGS, type BuildingId } from '@/data/buildings';
 import type { PageId } from '@/data/pages';
 import { EventBus } from '@/game/systems/EventBus';
 import type { InteractionFocus, InteractionTriggered } from '@/game/interactions/types';
 import { isGameplayMode, type CameraMode } from '@/game/camera/cameraMode';
+import { WAYFINDING } from '@/game/world/wayfinding';
 import { useMenu } from '@/components/navigation/menuContext';
 import { useGameEvent } from '@/hooks/useGameEvent';
 import { useSiteNavigation } from '@/hooks/useSiteNavigation';
 import { ControlsHint } from './ControlsHint';
-import { GameTopBar } from './GameTopBar';
+import { GameTopBar, type GuideStatus } from './GameTopBar';
+import { NavHint } from './NavHint';
+import { WhereToPanel } from './WhereToPanel';
 import { DebugTimeButton } from './DebugTimeButton';
 import { InteractionPrompt } from './InteractionPrompt';
 import { DialogueBox } from './dialogue/DialogueBox';
+
+/** The "Finding your way" card shows once per page load, when the opening reveal ends. */
+let navHintShown = false;
 
 interface ActiveDialogue extends InteractionTriggered {
   /** Increments per interaction so re-talking to the same villager restarts the dialogue. */
@@ -26,10 +32,52 @@ interface ActiveDialogue extends InteractionTriggered {
  */
 export function GameHud({ touch = false, mode }: { touch?: boolean; mode: CameraMode }) {
   const playing = isGameplayMode(mode);
-  const { openPage } = useSiteNavigation();
+  const { openPage, travelTo } = useSiteNavigation();
   const menu = useMenu();
   const [focus, setFocus] = useState<InteractionFocus | null>(null);
   const [active, setActive] = useState<ActiveDialogue | null>(null);
+  const [whereTo, setWhereTo] = useState(false);
+  const [guide, setGuide] = useState<GuideStatus>(null);
+  const [hint, setHint] = useState(false);
+
+  // The reveal just finished: show the "Finding your way" card (once per page load).
+  const prevMode = useRef(mode);
+  useEffect(() => {
+    if (prevMode.current === 'revealing' && playing && !navHintShown) {
+      navHintShown = true;
+      setHint(true);
+    }
+    prevMode.current = mode;
+  }, [mode, playing]);
+  const closeHint = useCallback(() => setHint(false), []);
+
+  useGameEvent('guide-changed', ({ building, arrived }) => {
+    if (building) setGuide({ building, arrived: false });
+    else setGuide((prev) => (arrived && prev ? { building: prev.building, arrived: true } : null));
+  });
+  useEffect(() => {
+    if (!guide?.arrived) return;
+    const id = window.setTimeout(() => setGuide(null), WAYFINDING.arrivedNoticeMs);
+    return () => window.clearTimeout(id);
+  }, [guide]);
+
+  const closeWhereTo = useCallback(() => setWhereTo(false), []);
+  const showTheWay = useCallback((building: BuildingId) => {
+    setWhereTo(false);
+    setHint(false);
+    // Look at the player again (if the camera was dragged away) so the trail is in view.
+    EventBus.emit('ui-camera-focus', null);
+    EventBus.emit('ui-guide-to', { building });
+  }, []);
+  const travel = useCallback(
+    (building: BuildingId) => {
+      setWhereTo(false);
+      setHint(false);
+      travelTo(building);
+    },
+    [travelTo],
+  );
+  const stopGuide = useCallback(() => EventBus.emit('ui-guide-to', { building: null }), []);
 
   useGameEvent('interaction-focus', setFocus);
   useGameEvent('interaction-triggered', (trigger) => setActive((prev) => ({ ...trigger, seq: (prev?.seq ?? 0) + 1 })));
@@ -37,7 +85,7 @@ export function GameHud({ touch = false, mode }: { touch?: boolean; mode: Camera
   useGameEvent('building-entered', ({ building, x, y }) => openPage(BUILDINGS[building].pages[0], { x, y }));
 
   const isDialogueOpen = active !== null;
-  const isLocked = isDialogueOpen || menu.isOpen;
+  const isLocked = isDialogueOpen || menu.isOpen || whereTo;
   useEffect(() => {
     EventBus.emit('ui-modal-changed', { open: isLocked });
   }, [isLocked]);
@@ -66,7 +114,20 @@ export function GameHud({ touch = false, mode }: { touch?: boolean; mode: Camera
   return (
     <div className="pointer-events-none absolute inset-0">
       {/* The legend gives way to the prompt so they never overlap on small screens. */}
-      {playing && <GameTopBar mode={mode} touch={touch} />}
+      {playing && (
+        <GameTopBar
+          mode={mode}
+          touch={touch}
+          onWhereTo={() => {
+            setHint(false);
+            setWhereTo(true);
+          }}
+          guide={guide}
+          onStopGuide={stopGuide}
+        />
+      )}
+      {playing && hint && !isLocked && <NavHint touch={touch} onClose={closeHint} />}
+      <WhereToPanel open={playing && whereTo} onClose={closeWhereTo} onGuide={showTheWay} onTravel={travel} />
       {/* Dev builds only: compiled out of production. */}
       {import.meta.env.DEV && playing && <DebugTimeButton />}
       {playing && !isLocked && !focus && !touch && <ControlsHint />}

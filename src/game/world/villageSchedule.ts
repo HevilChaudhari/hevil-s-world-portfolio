@@ -42,6 +42,7 @@ export const ROAMER_SCHEDULE: Readonly<Record<string, readonly DayPhase[]>> = {
 /** Phases each angler (by id) is at the water. The best fishing is at dawn. */
 export const FISHER_SCHEDULE: Readonly<Record<string, readonly DayPhase[]>> = {
   fisher: DAYTIME,
+  'pond-fisher': DAYTIME,
   'fisher-kid': ['afternoon'],
 };
 
@@ -66,7 +67,6 @@ export const ROAMER_HAUNTS: Readonly<Record<string, Partial<Record<DayPhase, Pha
   // Sunset tunes for whoever gathers at the fountain, and a quiet night song.
   musician: { evening: { home: FOUNTAIN, roam: 110 }, night: { home: FOUNTAIN, roam: 70 } },
   grandma: { evening: { home: FOUNTAIN, roam: 160 } },
-  grandpa: { evening: { home: FOUNTAIN, roam: 200 } },
 };
 
 /**
@@ -96,7 +96,7 @@ export const PHASE_LINES: Readonly<Record<string, Partial<Record<DayPhase, reado
   baker: { morning: ['Bread is in the oven!', 'Smell that? Fresh loaves!'] },
   jogger: { morning: ['Morning run! Best part of the day.'] },
   mayank: { morning: ['Morning cardio, bro! Join me!'], evening: ['Sunset pump. Look at these arms!'] },
-  artist: { morning: ['Painting the sunrise. Hold still!'], evening: ['This sunset! I need more orange.'] },
+  artist: { morning: ['Painting the morning light. Hold still!'], evening: ['This sunset! I need more orange.'] },
   grandma: { evening: ['Come sit by the fountain, dear.'] },
   grandpa: { evening: ['Best bench, best sunset.'] },
   banana: { evening: ['Midnight snack? It is only evening. Still yes.'] },

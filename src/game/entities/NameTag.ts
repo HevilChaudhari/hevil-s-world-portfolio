@@ -66,6 +66,11 @@ export class NameTag {
     this.image.setVisible(visible);
   }
 
+  /** Top edge of the tag before the tag layer lifts it (a TagMark placed here is stacked right above it). */
+  get baseTop(): number {
+    return this.y - this.image.height;
+  }
+
   box(): TagBox | null {
     if (!this.image.visible) return null;
     return { x: this.x - this.image.width / 2, y: this.y - this.image.height, w: this.image.width, h: this.image.height };
@@ -74,6 +79,47 @@ export class NameTag {
   /** Final position: lifted by `lift` px; characters in front draw their tag on top. */
   apply(lift: number): void {
     this.image.setPosition(this.x, this.y - lift).setDepth(TAG_DEPTH + this.y / 10000);
+  }
+}
+
+/**
+ * A small icon floating above a name tag (the "!" over villagers who give
+ * directions). Part of the tag layer, so it stays clear of other tags and
+ * speech bubbles rise above it. `bob` only moves the picture, not its box.
+ */
+export class TagMark {
+  private readonly image: Phaser.GameObjects.Image;
+  private x = 0;
+  private y = 0;
+  private bob = 0;
+
+  constructor(scene: Phaser.Scene, texture: string) {
+    this.image = scene.add.image(0, 0, texture).setOrigin(0.5, 1).setDepth(TAG_DEPTH + 1);
+    layerFor(scene).tags.push(this);
+  }
+
+  /** (x, y) = bottom centre, i.e. the top of the tag it belongs to. */
+  place(x: number, y: number, bob = 0): void {
+    this.x = Math.round(x);
+    this.y = Math.round(y);
+    this.bob = Math.round(bob);
+  }
+
+  setVisible(visible: boolean): void {
+    this.image.setVisible(visible);
+  }
+
+  get visible(): boolean {
+    return this.image.visible;
+  }
+
+  box(): TagBox | null {
+    if (!this.image.visible) return null;
+    return { x: this.x - this.image.width / 2, y: this.y - this.image.height - 1, w: this.image.width, h: this.image.height };
+  }
+
+  apply(lift: number): void {
+    this.image.setPosition(this.x, this.y - 1 - lift + this.bob);
   }
 }
 

@@ -28,6 +28,8 @@ export interface GameEventMap {
   'intro-anchor': IntroAnchor;
   /** The village's time of day (sent when the scene starts and whenever the phase changes). */
   'day-phase': DayPhase;
+  /** "Show the way" target changed (null = stopped; `arrived` = because the player reached the door). */
+  'guide-changed': { building: BuildingId | null; arrived: boolean };
 
   // ---- React -> Game ----
   /** A UI panel opened/closed; the game freezes player input while open. */
@@ -36,6 +38,8 @@ export interface GameEventMap {
   'ui-interact-request': null;
   /** Fast travel: move the player to a building's door. */
   'ui-travel': { building: BuildingId };
+  /** "Show the way": draw a trail from the player to the building's door (null stops guiding). */
+  'ui-guide-to': { building: BuildingId | null };
   /** On-screen touch buttons changed (sent on every change, released when hidden). */
   'ui-virtual-input': VirtualButtons;
   /** The visitor chose to enter the world: start the opening reveal. */

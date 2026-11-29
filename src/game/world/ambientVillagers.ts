@@ -55,7 +55,7 @@ export interface AmbientPlayGroup {
 
 const ANYWHERE = Number.POSITIVE_INFINITY;
 
-export const AMBIENT_ROAMERS: readonly AmbientRoamer[] = [
+export const ALL_AMBIENT_ROAMERS: readonly AmbientRoamer[] = [
   { id: 'postman', name: 'Ravi', texture: TEXTURE_KEYS.npcPostman, home: { x: 580, y: 332 }, roam: ANYWHERE, speed: 36, sitChance: 0.1, chattiness: 2, lines: ['No letters for you today!', 'Lost? Press Esc to open the menu.', 'The castle has the resume and contact details.'] },
   { id: 'traveller', name: 'Kabir', texture: TEXTURE_KEYS.npcTraveller, home: { x: 344, y: 600 }, roam: ANYWHERE, speed: 32, sitChance: 0.15, chattiness: 2, lines: ['I walk every road here. Have you seen the Workshop?', 'Standing still? The Testing Lab is just over the bridge.', "Nice view from the bridges, isn't it?"] },
   { id: 'grandma', name: 'Granny Asha', texture: TEXTURE_KEYS.npcGrandma, home: { x: 584, y: 400 }, roam: 260, speed: 16, sitChance: 0.5, chattiness: 5, lines: ['Oh, a visitor! You look a little lost, dear.', 'Have you been to the Library? Lovely books.', 'Sit on a bench a while. Then go exploring!'] },
@@ -75,8 +75,9 @@ export const AMBIENT_ROAMERS: readonly AmbientRoamer[] = [
   { id: 'smith', name: 'Bhim', texture: TEXTURE_KEYS.npcSmith, home: { x: 300, y: 500 }, roam: 240, speed: 24, sitChance: 0.2, chattiness: 1, lines: ["The Developer's Forge is where systems get hammered out.", 'Mind the sparks!'] },
   { id: 'musician', name: 'Aarav', texture: TEXTURE_KEYS.npcMusician, home: { x: 584, y: 300 }, roam: ANYWHERE, speed: 24, sitChance: 0.35, chattiness: 2, lines: ['La la la... oh, hello!', 'This village needs a theme song.'] },
   { id: 'jogger', name: 'Sana', texture: TEXTURE_KEYS.npcJogger, home: { x: 900, y: 700 }, roam: ANYWHERE, speed: 62, sitChance: 0.05, chattiness: 1, lines: ['Can not stop, on my tenth lap!', 'Race you to the castle!'] },
-  { id: 'artist', name: 'Ira', texture: TEXTURE_KEYS.npcArtist, home: { x: 420, y: 332 }, roam: 320, speed: 22, sitChance: 0.4, chattiness: 2, lines: ['Hold still, I am painting the fountain.', 'The light on the river is perfect today.'] },
-  { id: 'grandpa', name: 'Grandpa Dev', texture: TEXTURE_KEYS.npcGrandpa, home: { x: 420, y: 700 }, roam: 280, speed: 14, sitChance: 0.6, chattiness: 3, lines: ['In my day, villages had no websites.', 'Take a seat, young one. My knees insist.'] },
+  // Ira and Grandpa Dev keep the southern woods company (small ranges so they stay down there).
+  { id: 'artist', name: 'Ira', texture: TEXTURE_KEYS.npcArtist, home: { x: 760, y: 790 }, roam: 150, speed: 22, sitChance: 0.4, chattiness: 2, lines: ['Hold still, I am painting the old oaks.', 'The light through these trees is perfect today.'] },
+  { id: 'grandpa', name: 'Grandpa Dev', texture: TEXTURE_KEYS.npcGrandpa, home: { x: 520, y: 790 }, roam: 150, speed: 14, sitChance: 0.6, chattiness: 3, lines: ['In my day, villages had no websites.', 'Take a seat, young one. My knees insist.'] },
   // Always snacking: eats bananas and drops the peels wherever he stands (the player can slip on them).
   { id: 'banana', name: 'Golu', texture: TEXTURE_KEYS.npcBanana, home: { x: 660, y: 344 }, roam: 420, speed: 26, sitChance: 0.15, chattiness: 3, lines: ['Want a banana? Oh. I ate them all.', 'Mind the peels! Or do not. Ha!', 'Bananas are brain food. Probably.'] },
   // Kids running around the whole village.
@@ -87,14 +88,16 @@ export const AMBIENT_ROAMERS: readonly AmbientRoamer[] = [
   { id: 'kid-teal', name: 'Mira', texture: TEXTURE_KEYS.npcKidTeal, kid: true, home: { x: 680, y: 332 }, roam: ANYWHERE, speed: 52, sitChance: 0.05, chattiness: 2, lines: ['The dog likes you!', 'I am exploring. Like you!'] },
 ];
 
-export const AMBIENT_FISHERS: readonly AmbientFisher[] = [
+export const ALL_AMBIENT_FISHERS: readonly AmbientFisher[] = [
   // On the north riverbank, west of the bridge.
   { id: 'fisher', name: 'Old Ramu', chattiness: 2, lines: ['Shh! You will scare the fish.', 'Patience. The big one is out there.'], texture: TEXTURE_KEYS.npcFisher, x: 232, y: 524, facing: 'down' },
   // At the end of the pond's jetty.
+  { id: 'pond-fisher', name: 'Hari', chattiness: 2, lines: ['The pond fish are clever. Like me.', 'Quiet water, quiet mind.', 'Nothing yet. Any minute now!'], texture: TEXTURE_KEYS.npcPondFisher, x: 184, y: 170, facing: 'up' },
+  // Same jetty spot as Hari: activate only one of them (tested).
   { id: 'fisher-kid', name: 'Tara', chattiness: 2, lines: ['I caught a boot yesterday!', 'Wanna try fishing? It is fun!'], texture: TEXTURE_KEYS.npcFisherKid, x: 184, y: 170, facing: 'up', kid: true },
 ];
 
-export const AMBIENT_PLAY_GROUPS: readonly AmbientPlayGroup[] = [
+export const ALL_AMBIENT_PLAY_GROUPS: readonly AmbientPlayGroup[] = [
   // Tag in the garden beside My Home (Mayank "borrows" this ball).
   {
     id: 'home-garden',
@@ -118,6 +121,34 @@ export const AMBIENT_PLAY_GROUPS: readonly AmbientPlayGroup[] = [
     ball: { x: 776, y: 196 },
   },
 ];
+
+/**
+ * Who is actually out in the village (roamer, angler and play-group ids).
+ * Everyone above stays defined (art, lines, schedule, tests) so a villager
+ * comes back by adding their id here. Kept small on purpose: a crowd of name
+ * tags and chatter made the buildings and the guide villagers hard to find.
+ * Mayank's ball prank needs the `home-garden` kids.
+ */
+export const ACTIVE_VILLAGERS: ReadonlySet<string> = new Set([
+  'mayank',
+  'banana',
+  'grandma',
+  'traveller',
+  'musician',
+  'watchman',
+  'fisher',
+  'pond-fisher',
+  'farmer',
+  'grandpa',
+  'artist',
+  'home-garden',
+]);
+
+const active = <T extends { id: string }>(list: readonly T[]): readonly T[] => list.filter((v) => ACTIVE_VILLAGERS.has(v.id));
+
+export const AMBIENT_ROAMERS = active(ALL_AMBIENT_ROAMERS);
+export const AMBIENT_FISHERS = active(ALL_AMBIENT_FISHERS);
+export const AMBIENT_PLAY_GROUPS = active(ALL_AMBIENT_PLAY_GROUPS);
 
 /** Places roamers like to walk to and linger at (besides doors and benches). */
 export const POINTS_OF_INTEREST: readonly Point[] = [

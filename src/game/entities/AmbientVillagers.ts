@@ -1042,7 +1042,7 @@ export function createAmbientVillagers(scene: Phaser.Scene, grid: WalkGrid, ctx:
 
   /** Mayank grabs the garden kids' ball, holds it up while they protest, then throws it back. */
   const startPrank = (): void => {
-    const g = groups[0];
+    const g = groups.find((group) => group.def.id === 'home-garden');
     // Only while the kids are out playing (and Mayank is about).
     if (!mayank || !mayank.available || !g || !g.out || g.ballHolder) return;
     const spot = nearestFree(grid, { x: g.def.ball.x + 14, y: g.def.ball.y }, 16);

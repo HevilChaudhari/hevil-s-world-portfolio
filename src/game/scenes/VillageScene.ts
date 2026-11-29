@@ -13,7 +13,11 @@ import { PROP_FRAMES } from '../assets/placeholders/topdownProps';
 import { ROLE_PROPS } from '../assets/placeholders/villageFx';
 import { Npc } from '../entities/Npc';
 import { createAmbientVillagers } from '../entities/AmbientVillagers';
-import { NameTag, SpeechBubble } from '../entities/NameTag';
+import { NameTag, SpeechBubble, TagMark } from '../entities/NameTag';
+import { guideMarkPainter } from '../assets/placeholders/wayfinding';
+import { Wayfinder } from '../systems/Wayfinder';
+import { DoorGlow } from '../systems/DoorGlow';
+import { WAYFINDING } from '../world/wayfinding';
 import { createAnimals } from '../entities/Animals';
 import { PLAYER_SIT, ensurePlayerSitTexture } from '../entities/playerSit';
 import { SeatRegistry, benchSeats, type Seat } from '../world/benchSeats';
@@ -47,11 +51,13 @@ const RETURN_OFFSET = 12;
 /** Slow, gentle shimmer: the two water frames only shift soft highlights by 1 px. */
 const WATER_FRAME_MS = 800;
 /** Name shown above the player. */
-const PLAYER_NAME = 'Hevil';
+const PLAYER_NAME = 'You';
 /** Name tags sit this far above the feet (px). */
 const PLAYER_TAG_HEIGHT = 35;
 const VILLAGER_TAG_HEIGHT = 34;
 const LAYER_DEPTHS = [DEPTH.ground, DEPTH.details, DEPTH.obstacles];
+/** The "!" over villagers who give directions (until the player has talked to them). */
+const GUIDE_MARK_KEY = 'fx-guide-mark';
 
 /** The painted door of a building whose sprite stands at (x, y), for the entry/exit cutscenes. */
 const doorRect = (building: BuildingId, x: number, y: number) => ({ x, y, width: BUILDING_ART[building].doorWidth, height: BUILDING_ART[building].doorHeight });
@@ -80,6 +86,13 @@ export class VillageScene extends Phaser.Scene {
   private cameraDirector!: CameraDirector;
   private mapData!: VillageMapData;
   private npcs: { id: NpcId; npc: Npc }[] = [];
+  /** "!" over each named villager the player hasn't talked to yet. */
+  private guideMarks: { id: NpcId; x: number; tag: NameTag; mark: TagMark }[] = [];
+  /** "Show the way" trail and the glow on doors. */
+  private wayfinder!: Wayfinder;
+  private doorGlow!: DoorGlow;
+  /** How much longer React shows the guide status chip (badges keep clear of it). */
+  private guideChipMs = 0;
   /** Villagers walking the paths, fishing and playing (no dialogue). */
   private ambient: ReturnType<typeof createAmbientVillagers> | null = null;
   private animatedProps: Phaser.GameObjects.Sprite[] = [];
@@ -109,6 +122,8 @@ export class VillageScene extends Phaser.Scene {
 
   create(): void {
     this.npcs = [];
+    this.guideMarks = [];
+    this.guideChipMs = 0;
     this.animatedProps = [];
     this.waterTiles = [];
     this.uiLocked = false;
@@ -181,6 +196,18 @@ export class VillageScene extends Phaser.Scene {
       data.buildings.map(({ building, x, y }) => ({ building, name: BUILDINGS[building].name, x, y: y - BUILDING_SIZES[building].height / 2 })),
       (building) => this.teleportTo(this.resolveSpawn({ building })),
     );
+    const doors = data.buildings.map(({ building, x, y }) => ({ building, x, y, width: BUILDING_ART[building].doorWidth, height: BUILDING_ART[building].doorHeight }));
+    this.doorGlow = new DoorGlow(this, doors);
+    this.wayfinder = new Wayfinder(
+      this,
+      walkGrid,
+      doors.map((d) => ({ building: d.building, x: d.x, y: d.y, doorHeight: d.height, approach: { x: d.x, y: d.y + RETURN_OFFSET } })),
+      (building, arrived) => {
+        // React's status chip: up while guiding, and a few seconds after arriving.
+        this.guideChipMs = building ? Number.POSITIVE_INFINITY : arrived ? WAYFINDING.arrivedNoticeMs : 0;
+        EventBus.emit('guide-changed', { building, arrived });
+      },
+    );
 
     if (!intro && returnPoint) this.exitBuildingIfAtDoor(returnPoint.building, spawn);
 
@@ -220,7 +247,12 @@ export class VillageScene extends Phaser.Scene {
     this.ambient?.update(delta, { phase, player: feet, idle: standing && !locked && (this.seated !== null || !this.interactions.hasFocus) });
     this.animals?.update(delta, feet, !standing, phase);
     this.cameraDirector.update(time, delta);
-    this.indicators.update(this.cameras.main, this.cameraDirector.allowsGameplay && !this.entering && !this.slipping && !this.uiLocked, this.cameraDirector.uiScale);
+    this.indicators.update(this.cameras.main, this.cameraDirector.allowsGameplay && !this.entering && !this.slipping && !this.uiLocked, this.cameraDirector.uiScale, delta, animate, this.wayfinder.building, this.guideChipMs > 0 ? WAYFINDING.chipInset : 0);
+    this.guideChipMs = Math.max(0, this.guideChipMs - delta);
+    const guiding = this.cameraDirector.allowsGameplay && !this.entering;
+    this.wayfinder.update(delta, feet, guiding, animate);
+    this.doorGlow.update(delta, feet, this.wayfinder.building, guiding, animate);
+    this.updateGuideMarks(time, animate);
     this.animateScenery(delta, animate);
     this.leaves.update(delta, this.cameras.main, animate);
     this.dayCycle.update(delta);
@@ -366,6 +398,11 @@ export class VillageScene extends Phaser.Scene {
       }),
       EventBus.on('ui-travel', ({ building }) => this.teleportTo(this.resolveSpawn({ building }))),
       EventBus.on('ui-village-resume', ({ spawn }) => this.resumeFromPage(spawn)),
+      EventBus.on('ui-guide-to', ({ building }) => this.wayfinder.setTarget(building)),
+      // Talked to a guide villager: their "!" has done its job.
+      EventBus.on('interaction-triggered', ({ dialogue }) => {
+        for (const g of this.guideMarks) if (dialogue === `npc-${g.id}`) g.mark.setVisible(false);
+      }),
     ];
     const cleanup = () => {
       unsubscribers.forEach((off) => off());
@@ -486,6 +523,7 @@ export class VillageScene extends Phaser.Scene {
   /** Building entry: walk to the door, it opens, step in, then the page opens (instantly under reduced motion). */
   private enterBuilding(building: BuildingId, x: number, y: number): void {
     if (this.entering) return;
+    this.wayfinder.setTarget(null);
     const open = () => EventBus.emit('building-entered', { building, x, y: y + RETURN_OFFSET });
     if (this.registry.get(REGISTRY_KEYS.reducedMotion) === true) return open();
     this.entering = true;
@@ -509,6 +547,7 @@ export class VillageScene extends Phaser.Scene {
       this.seated = null;
     }
     this.entering = false;
+    this.wayfinder.setTarget(null);
     const spawn = this.resolveSpawn(point);
     this.player.unfreeze(spawn.x, spawn.y);
     this.player.playIdle('down');
@@ -536,10 +575,13 @@ export class VillageScene extends Phaser.Scene {
 
   /** Villagers: sprite plus a talk interactable each. */
   private placeNpcs(data: VillageMapData): PlacedInteractable[] {
+    paintTexture(this, GUIDE_MARK_KEY, guideMarkPainter());
     return data.npcs.map(({ npc, x, y, facing }, index) => {
       const { texture, role } = NPC_ART[npc];
       this.npcs.push({ id: npc, npc: new Npc(this, x, y, texture, facing, index, { texture: role.texture, prop: ROLE_PROPS[role.prop] }) });
-      new NameTag(this, NPCS[npc].name).place(x, y - VILLAGER_TAG_HEIGHT);
+      const tag = new NameTag(this, NPCS[npc].name);
+      tag.place(x, y - VILLAGER_TAG_HEIGHT);
+      this.guideMarks.push({ id: npc, x, tag, mark: new TagMark(this, GUIDE_MARK_KEY) });
       const kind = INTERACTABLE_KINDS.npc;
       return {
         id: `npc-${npc}`,
@@ -555,6 +597,14 @@ export class VillageScene extends Phaser.Scene {
         returnY: y + RETURN_OFFSET + 2,
         portrait: { texture, frame: 0 },
       };
+    });
+  }
+
+  /** Keeps each "!" right above its villager's name tag, bobbing gently (still under reduced motion). */
+  private updateGuideMarks(time: number, animate: boolean): void {
+    this.guideMarks.forEach((g, i) => {
+      const bob = animate ? Math.sin(time * 0.004 + i * 1.3) * 1.5 : 0;
+      g.mark.place(g.x, g.tag.baseTop, bob);
     });
   }
 

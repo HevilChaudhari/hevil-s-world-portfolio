@@ -2,7 +2,7 @@ import mapJson from '../../../public/assets/maps/village.json';
 import { describe, expect, it } from 'vitest';
 import { collisionGrid, duckFits, parseVillageMap, solidRects, type TiledMapJson } from '../maps/topdown/villageMap';
 import { NPC_SOLID } from './footprints';
-import { AMBIENT_ANIMALS, AMBIENT_FISHERS, AMBIENT_PLAY_GROUPS, AMBIENT_ROAMERS, POINTS_OF_INTEREST, RIVER_FALL_SPOTS, VILLAGE_DOG } from './ambientVillagers';
+import { AMBIENT_ANIMALS, ALL_AMBIENT_FISHERS as AMBIENT_FISHERS, ALL_AMBIENT_PLAY_GROUPS as AMBIENT_PLAY_GROUPS, ALL_AMBIENT_ROAMERS as AMBIENT_ROAMERS, POINTS_OF_INTEREST, RIVER_FALL_SPOTS, VILLAGE_DOG } from './ambientVillagers';
 import { ROAMER_HAUNTS } from './villageSchedule';
 
 const json = mapJson as unknown as TiledMapJson;

@@ -19,8 +19,16 @@ const BADGE_RADIUS = BADGE_PX / 2;
 const POINTER_SCALE = 3;
 const POINTER_DISTANCE = BADGE_RADIUS + 3 * POINTER_SCALE;
 
+/** A badge that comes into view grows briefly (ms); the guided-to badge keeps breathing. */
+const APPEAR_PULSE_MS = 700;
+const APPEAR_PULSE = 0.3;
+const TARGET_PULSE = 0.12;
+
 interface Indicator {
   target: Target;
+  /** Time left of the pulse played when the badge comes into view. */
+  appearMs: number;
+  shown: boolean;
   badge: Phaser.GameObjects.Image;
   pointer: Phaser.GameObjects.Image;
   label: Phaser.GameObjects.Image;
@@ -43,6 +51,7 @@ interface Target {
  */
 export class OffscreenIndicators {
   private readonly items: Indicator[];
+  private clock = 0;
 
   constructor(scene: Phaser.Scene, targets: readonly Target[], onPick: (building: BuildingId) => void) {
     paintTexture(scene, 'ui-indicator-pointer', badgePointerPainter());
@@ -52,7 +61,7 @@ export class OffscreenIndicators {
       paintTexture(scene, labelKey, nameTagPainter(target.name.toUpperCase()));
       const badgeKey = `ui-indicator-badge-${target.building}`;
       ensureBuildingBadge(scene, badgeKey, BUILDING_ART[target.building].texture);
-      const item: Indicator = { target, badge: image(badgeKey), pointer: image('ui-indicator-pointer'), label: image(labelKey).setDepth(DEPTH.prompt + 11) };
+      const item: Indicator = { target, appearMs: 0, shown: false, badge: image(badgeKey), pointer: image('ui-indicator-pointer'), label: image(labelKey).setDepth(DEPTH.prompt + 11) };
       item.badge
         .setInteractive({ useHandCursor: true })
         // Hovered: in front of its neighbours.
@@ -66,9 +75,14 @@ export class OffscreenIndicators {
     });
   }
 
-  /** `ui` = canvas px per CSS px (uiScaleFor): the insets clear React's bars, which are sized in CSS px. */
-  update(camera: Phaser.Cameras.Scene2D.Camera, show: boolean, ui = 1): void {
-    const topInset = TOP_INSET * ui;
+  /**
+   * `ui` = canvas px per CSS px (uiScaleFor): the insets clear React's bars, which are sized in CSS px.
+   * `guided` = the building the player is being shown the way to (its badge breathes).
+   * `extraTop` = more room to leave at the top (CSS px), e.g. for React's "Heading to" chip.
+   */
+  update(camera: Phaser.Cameras.Scene2D.Camera, show: boolean, ui = 1, delta = 0, animate = true, guided: BuildingId | null = null, extraTop = 0): void {
+    this.clock += delta;
+    const topInset = (TOP_INSET + extraTop) * ui;
     const bottomInset = BOTTOM_INSET * ui;
     const margin = EDGE_MARGIN * ui;
     const z = camera.zoom;
@@ -88,6 +102,8 @@ export class OffscreenIndicators {
       const inner = show && !onScreen ? edgePoint(w, h - topInset - bottomInset, sx, sy - topInset, margin + POINTER_DISTANCE) : null;
       const edge = inner && { ...inner, y: inner.y + topInset };
       if (!edge) {
+        // Only coming back from on screen re-plays the pulse, not every panel closing.
+        if (show) item.shown = false;
         item.badge.setVisible(false);
         item.pointer.setVisible(false);
         item.label.setVisible(false);
@@ -136,7 +152,14 @@ export class OffscreenIndicators {
       const bx = p.x + dx;
       const by = p.y + (offset.get(l) ?? 0);
       const b = toObject(bx, by);
-      p.item.badge.setPosition(b.x, b.y).setScale(1 / z).setVisible(true);
+      const item = p.item;
+      if (!item.shown) item.appearMs = animate ? APPEAR_PULSE_MS : 0;
+      item.shown = true;
+      item.appearMs = Math.max(0, item.appearMs - delta);
+      const appear = item.appearMs > 0 ? APPEAR_PULSE * Math.sin(Math.PI * (1 - item.appearMs / APPEAR_PULSE_MS)) : 0;
+      const guidedHere = item.target.building === guided;
+      const breathe = guidedHere ? (animate ? TARGET_PULSE * (0.5 + 0.5 * Math.sin(this.clock * 0.006)) : TARGET_PULSE) : 0;
+      item.badge.setPosition(b.x, b.y).setScale((1 + Math.max(appear, breathe)) / z).setVisible(true);
       const tip = toObject(bx + Math.cos(p.angle) * POINTER_DISTANCE, by + Math.sin(p.angle) * POINTER_DISTANCE);
       p.item.pointer.setPosition(tip.x, tip.y).setRotation(p.angle).setScale(POINTER_SCALE / z).setVisible(true);
       const ly = l.upper ? by + BADGE_RADIUS + LABEL_GAP + l.lh : by - BADGE_RADIUS - LABEL_GAP;

@@ -34,6 +34,8 @@ export const VILLAGER_LOOKS = {
   postman: { build: 'adult', skin: SKIN.brown, hair: 0x241c1a, hairStyle: 'short', top: 0x2f4f86, topStyle: 'jacket', inner: 0xf2efe6, bottom: 0x2b3550, bottomStyle: 'pants', shoes: 0x241c1a, backpack: 0x9a6538, hat: { style: 'cap', color: 0x2f4f86 } },
   /** Fisherman: yellow oilskin and bucket hat, grey beard. */
   fisher: { build: 'adult', skin: SKIN.tan, hair: 0x8f8a84, hairStyle: 'short', beard: 0xa9a49c, top: 0xf0c23a, topStyle: 'robe', bottom: 0x3f4f5e, bottomStyle: 'pants', shoes: 0x2f3b45, hat: { style: 'bucket', color: 0xe0ae2c } },
+  /** Pond fisherman: wide straw hat, black moustache, rolled-up blue shirt, brown trousers. */
+  pondFisher: { build: 'adult', skin: SKIN.brown, hair: 0x241c1a, hairStyle: 'short', beard: 0x241c1a, top: 0x4f7fb5, topStyle: 'shirt', bottom: 0x6a4a32, bottomStyle: 'pants', shoes: 0x3a2a20, hat: { style: 'straw', color: 0xe8c26a, band: 0x8a3a2a } },
   /** Child fishing beside the fisherman: red scarf, teal shirt, ponytail. */
   fisherKid: { build: 'kid', skin: SKIN.light, hair: 0x5a3320, hairStyle: 'ponytail', top: 0x2f8f8a, topStyle: 'shirt', bottom: 0x4b5a7a, bottomStyle: 'shorts', shoes: 0x7a3a2a, scarf: 0xd2453a, blush: true },
   /** Mayank: gym-bro in a charcoal tank top, red headband, grey joggers. Hevil's dramatic best friend. */
@@ -82,6 +84,7 @@ export const VILLAGER_PAINTERS = {
   [TEXTURE_KEYS.npcPostman]: villagerPainter(VILLAGER_LOOKS.postman),
   [TEXTURE_KEYS.npcFisher]: villagerPainter(VILLAGER_LOOKS.fisher),
   [TEXTURE_KEYS.npcFisherKid]: villagerPainter(VILLAGER_LOOKS.fisherKid),
+  [TEXTURE_KEYS.npcPondFisher]: villagerPainter(VILLAGER_LOOKS.pondFisher),
   [TEXTURE_KEYS.npcKidRed]: villagerPainter(VILLAGER_LOOKS.kidRed),
   [TEXTURE_KEYS.npcKidBlue]: villagerPainter(VILLAGER_LOOKS.kidBlue),
   [TEXTURE_KEYS.npcKidGreen]: villagerPainter(VILLAGER_LOOKS.kidGreen),

@@ -4,11 +4,11 @@ import { NPCS } from '@/data/npcs';
 import { measureText } from '../assets/pixelFont';
 import { BUBBLE_MAX_TEXT_WIDTH, wrapText } from '../assets/placeholders/nameTag';
 import { weightedPick } from '../entities/ambientMotion';
-import { AMBIENT_FISHERS, AMBIENT_PLAY_GROUPS, AMBIENT_ROAMERS, VILLAGE_DOG } from './ambientVillagers';
+import { ALL_AMBIENT_FISHERS as AMBIENT_FISHERS, ALL_AMBIENT_PLAY_GROUPS as AMBIENT_PLAY_GROUPS, ALL_AMBIENT_ROAMERS as AMBIENT_ROAMERS, VILLAGE_DOG } from './ambientVillagers';
 import { NPC_CHATTER, locationHints, nearestBuilding, proximity } from './idleChatter';
 import { PHASE_GREETINGS, PHASE_LINES } from './villageSchedule';
 
-const names = [VILLAGE_DOG.name, 'Hevil', ...Object.values(NPCS).map((n) => n.name), ...AMBIENT_ROAMERS.map((w) => w.name), ...AMBIENT_FISHERS.map((f) => f.name), ...AMBIENT_PLAY_GROUPS.flatMap((g) => g.kids.map((k) => k.name))];
+const names = [VILLAGE_DOG.name, 'You', ...Object.values(NPCS).map((n) => n.name), ...AMBIENT_ROAMERS.map((w) => w.name), ...AMBIENT_FISHERS.map((f) => f.name), ...AMBIENT_PLAY_GROUPS.flatMap((g) => g.kids.map((k) => k.name))];
 
 /** Everything a villager can say in a bubble (the prank lines live in AmbientVillagers.ts and are repeated here). */
 const lines = [
