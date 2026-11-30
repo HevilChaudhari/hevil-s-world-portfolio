@@ -1,4 +1,4 @@
-import type { ExperienceEntry } from '@/types/experience';
+import { PRESENT, type ExperienceEntry } from '@/types/experience';
 import { EXAMPLE_EXPERIENCE } from './examples/exampleExperience';
 
 /**
@@ -26,7 +26,51 @@ import { EXAMPLE_EXPERIENCE } from './examples/exampleExperience';
  *
  * The Resume page shows a condensed version of the same entries.
  */
-export const EXPERIENCE: readonly ExperienceEntry[] = [];
+export const EXPERIENCE: readonly ExperienceEntry[] = [
+  {
+    id: 'bitrix-infotech-unity-developer',
+    company: 'Bitrix Infotech',
+    role: 'Unity Developer',
+    location: 'Surat, India',
+    start: '2026-01',
+    end: PRESENT,
+    contributions: [
+      'Architected a virtualized scroll/list rendering system with dynamic item-height caching, cutting active UI-element count by ~85% and memory overhead by 40% while rendering 1,000+ items.',
+      'Designed an event-driven, decoupled architecture (event-channel components) with a modular multi-tier service layer (REST API, real-time state service, local database caching), reducing inter-module dependency by 60%+ and improving state-synchronization efficiency by 30%.',
+      'Implemented object pooling/factory patterns and asynchronous background fetching/caching pipelines, eliminating GC-driven frame drops and cutting redundant network calls by ~45%.',
+      'Built custom Android native plugins (camera, multimedia upload) and an on-demand asset-loading system, reducing startup time and package size by ~35%.',
+    ],
+    technologies: ['Unity', 'C#', 'REST APIs', 'Android native plugins', 'Object pooling', 'Async/Await'],
+  },
+  {
+    id: 'yaari-games-unity-developer',
+    company: 'Yaari Games',
+    role: 'Unity Developer',
+    location: 'Bengaluru, India (Remote)',
+    start: '2025-04',
+    end: '2025-12',
+    contributions: [
+      'Designed a custom, scalable state-machine architecture and reusable component library adopted across multiple projects.',
+      'Refactored legacy systems into modular components for a live game.',
+      'Shipped gameplay features (bonus levels, daily challenges, spin-wheel rewards) with integrated VFX/SFX for a live game.',
+    ],
+    technologies: ['Unity', 'C#', 'State machines', 'VFX', 'SFX'],
+  },
+  {
+    id: 'vasundhara-infotech-jr-unity-developer',
+    company: 'Vasundhara Infotech',
+    role: 'Jr. Unity Developer',
+    location: 'Surat, India',
+    start: '2024-01',
+    end: '2025-03',
+    contributions: [
+      'Built data-driven, modular gameplay systems using ScriptableObject configs and finite state machines with SOLID principles.',
+      'Integrated Firebase services into production games.',
+      'Resolved production issues through profiling and debugging and wrote technical documentation.',
+    ],
+    technologies: ['Unity', 'C#', 'ScriptableObjects', 'Firebase', 'Unity Profiler'],
+  },
+];
 
 export const getExperience = (example: boolean): readonly ExperienceEntry[] =>
   import.meta.env.DEV && example ? EXAMPLE_EXPERIENCE : EXPERIENCE;

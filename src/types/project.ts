@@ -8,10 +8,10 @@ import type { ImageMedia, MediaItem } from './media';
 export const NOT_APPLICABLE = 'not-applicable' as const;
 export type NotApplicable = typeof NOT_APPLICABLE;
 
-export type ProjectCategory = 'web' | 'api' | 'game' | 'realtime' | '3d';
+export type ProjectCategory = 'tool' | 'game' | 'api' | 'console' | 'web' | 'realtime' | '3d';
 
 /** Small pixel icon shown on cards and in the hero. */
-export type ProjectIcon = 'bank' | 'api' | 'controller' | 'chat' | 'cube';
+export type ProjectIcon = 'bank' | 'api' | 'controller' | 'chat' | 'cube' | 'package' | 'cards' | 'terminal';
 
 export interface Technology {
   name: string;
