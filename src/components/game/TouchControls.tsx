@@ -51,7 +51,7 @@ export function TouchControls() {
     send(RELEASED_BUTTONS);
   }, [send]);
 
-  // Opening a dialogue or the menu hides the controls: let go of everything.
+  // Opening a dialogue or Where to? hides the controls: let go of everything.
   useEffect(() => {
     if (locked) releaseAll();
   }, [locked, releaseAll]);
@@ -90,7 +90,7 @@ export function TouchControls() {
       className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex select-none items-end justify-between pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] text-soil-dark [-webkit-touch-callout:none]"
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Direction pad. Hidden from assistive tech: the site menu is the accessible way around. */}
+      {/* Direction pad. Hidden from assistive tech: Where to? (Travel) is the accessible way around. */}
       <div
         aria-hidden="true"
         className="pointer-events-auto relative h-36 w-36 touch-none"

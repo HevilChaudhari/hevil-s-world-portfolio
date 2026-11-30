@@ -1,7 +1,6 @@
 import { Suspense, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { MainNav } from '@/components/navigation/MainNav';
-import { SiteMenu } from '@/components/navigation/SiteMenu';
 import { ROUTES } from '@/app/routes';
 import { isPlainClick, useSiteNavigation } from '@/hooks/useSiteNavigation';
 import { VillageHost } from '@/components/game/VillageHost';
@@ -18,7 +17,7 @@ function useScrollTopOnNavigate() {
 export function SiteLayout() {
   useScrollTopOnNavigate();
   const { goToVillage } = useSiteNavigation();
-  // The village is full-screen; its own top bar has the menu.
+  // The village is full-screen; its own top bar has Where to?.
   const { pathname } = useLocation();
   const onVillage = pathname === ROUTES.home;
 
@@ -60,7 +59,6 @@ export function SiteLayout() {
       </main>
       {/* The village lives outside the routes so it survives visits to content pages. */}
       <VillageHost />
-      <SiteMenu />
     </div>
   );
 }

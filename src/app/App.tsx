@@ -1,6 +1,5 @@
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { SiteLayout } from '@/components/layout/SiteLayout';
-import { MenuProvider } from '@/components/navigation/MenuProvider';
 import { TransitionProvider } from '@/components/transition/TransitionProvider';
 import { PAGE_IDS, PAGES } from '@/data/pages';
 import { HomePage, NotFoundPage, PAGE_COMPONENTS, ProjectDetailsPage } from './pageComponents';
@@ -13,19 +12,17 @@ export function App() {
   return (
     <HashRouter>
       <TransitionProvider>
-        <MenuProvider>
-          <Routes>
-            <Route element={<SiteLayout />}>
-              <Route path={ROUTES.home} element={<HomePage />} />
-              {PAGE_IDS.filter((id) => PAGES[id].available).map((id) => {
-                const Page = PAGE_COMPONENTS[id];
-                return <Route key={id} path={PAGES[id].path} element={<Page />} />;
-              })}
-              <Route path={ROUTES.projectDetail} element={<ProjectDetailsPage />} />
-              <Route path="*" element={<NotFoundPage />} />
-            </Route>
-          </Routes>
-        </MenuProvider>
+        <Routes>
+          <Route element={<SiteLayout />}>
+            <Route path={ROUTES.home} element={<HomePage />} />
+            {PAGE_IDS.filter((id) => PAGES[id].available).map((id) => {
+              const Page = PAGE_COMPONENTS[id];
+              return <Route key={id} path={PAGES[id].path} element={<Page />} />;
+            })}
+            <Route path={ROUTES.projectDetail} element={<ProjectDetailsPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Route>
+        </Routes>
       </TransitionProvider>
     </HashRouter>
   );

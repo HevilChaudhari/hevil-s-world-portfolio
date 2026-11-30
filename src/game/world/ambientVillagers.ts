@@ -56,7 +56,7 @@ export interface AmbientPlayGroup {
 const ANYWHERE = Number.POSITIVE_INFINITY;
 
 export const ALL_AMBIENT_ROAMERS: readonly AmbientRoamer[] = [
-  { id: 'postman', name: 'Ravi', texture: TEXTURE_KEYS.npcPostman, home: { x: 580, y: 332 }, roam: ANYWHERE, speed: 36, sitChance: 0.1, chattiness: 2, lines: ['No letters for you today!', 'Lost? Press Esc to open the menu.', 'The castle has the resume and contact details.'] },
+  { id: 'postman', name: 'Ravi', texture: TEXTURE_KEYS.npcPostman, home: { x: 580, y: 332 }, roam: ANYWHERE, speed: 36, sitChance: 0.1, chattiness: 2, lines: ['No letters for you today!', 'Lost? Press Esc and pick a place.', 'The castle has the resume and contact details.'] },
   { id: 'traveller', name: 'Kabir', texture: TEXTURE_KEYS.npcTraveller, home: { x: 344, y: 600 }, roam: ANYWHERE, speed: 32, sitChance: 0.15, chattiness: 2, lines: ['I walk every road here. Have you seen the Workshop?', 'Standing still? The Testing Lab is just over the bridge.', "Nice view from the bridges, isn't it?"] },
   { id: 'grandma', name: 'Granny Asha', texture: TEXTURE_KEYS.npcGrandma, home: { x: 584, y: 400 }, roam: 260, speed: 16, sitChance: 0.5, chattiness: 5, lines: ['Oh, a visitor! You look a little lost, dear.', 'Have you been to the Library? Lovely books.', 'Sit on a bench a while. Then go exploring!'] },
   { id: 'farmer', name: 'Meera', texture: TEXTURE_KEYS.npcFarmer, home: { x: 130, y: 800 }, roam: 150, speed: 16, sitChance: 0.1, chattiness: 1, lines: ['The carrots are nearly ready!', "Fresh air, isn't it? Walk with W A S D."] },

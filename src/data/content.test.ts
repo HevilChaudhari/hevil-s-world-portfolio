@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { PRIMARY_NAV } from '@/app/routes';
 import { measureText } from '@/game/assets/pixelFont';
 import { BUILDINGS } from './buildings';
 import { DIALOGUES, validateDialogues, type Dialogue } from './dialogues';
@@ -37,10 +36,6 @@ describe('pages and buildings', () => {
     const paths = PAGE_IDS.map((id) => PAGES[id].path);
     expect(new Set(paths).size).toBe(paths.length);
     for (const path of paths) expect(path).toMatch(/^\/[a-z0-9-]+$/);
-  });
-
-  it('the primary navigation only shows pages that are available', () => {
-    for (const id of PRIMARY_NAV) expect(PAGES[id].available, id).toBe(true);
   });
 
   it('signboard text only uses characters the pixel font can draw', () => {

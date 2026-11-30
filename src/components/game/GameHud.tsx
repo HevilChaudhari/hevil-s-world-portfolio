@@ -5,7 +5,6 @@ import { EventBus } from '@/game/systems/EventBus';
 import type { InteractionFocus, InteractionTriggered } from '@/game/interactions/types';
 import { isGameplayMode, type CameraMode } from '@/game/camera/cameraMode';
 import { WAYFINDING } from '@/game/world/wayfinding';
-import { useMenu } from '@/components/navigation/menuContext';
 import { useGameEvent } from '@/hooks/useGameEvent';
 import { useSiteNavigation } from '@/hooks/useSiteNavigation';
 import { ControlsHint } from './ControlsHint';
@@ -25,15 +24,14 @@ interface ActiveDialogue extends InteractionTriggered {
 }
 
 /**
- * React layer drawn over the game canvas: top bar (title, Focus on player, menu),
+ * React layer drawn over the game canvas: top bar (title, Focus on player, Where to?),
  * controls legend (keyboard only), interaction prompt and dialogue window. During the
- * opening intro only the Esc-to-menu shortcut is active. Freezes player input while a dialogue or the site menu
- * is open, and opens the menu on Esc (the in-game pause / menu key).
+ * opening intro nothing is active. Freezes player input while a dialogue or Where to? is open, and opens
+ * Where to? on Esc.
  */
 export function GameHud({ touch = false, mode }: { touch?: boolean; mode: CameraMode }) {
   const playing = isGameplayMode(mode);
   const { openPage, travelTo } = useSiteNavigation();
-  const menu = useMenu();
   const [focus, setFocus] = useState<InteractionFocus | null>(null);
   const [active, setActive] = useState<ActiveDialogue | null>(null);
   const [whereTo, setWhereTo] = useState(false);
@@ -85,22 +83,23 @@ export function GameHud({ touch = false, mode }: { touch?: boolean; mode: Camera
   useGameEvent('building-entered', ({ building, x, y }) => openPage(BUILDINGS[building].pages[0], { x, y }));
 
   const isDialogueOpen = active !== null;
-  const isLocked = isDialogueOpen || menu.isOpen || whereTo;
+  const isLocked = isDialogueOpen || whereTo;
   useEffect(() => {
     EventBus.emit('ui-modal-changed', { open: isLocked });
   }, [isLocked]);
 
-  // Esc with nothing open: open the site menu. (Open dialogues/menus handle Esc themselves.)
+  // Esc with nothing open: open Where to?. (Open dialogues/panels handle Esc themselves.)
   useEffect(() => {
-    if (isLocked) return;
+    if (isLocked || !playing) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat) return;
       event.preventDefault();
-      menu.open();
+      setHint(false);
+      setWhereTo(true);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isLocked, menu]);
+  }, [isLocked, playing]);
 
   const close = useCallback(() => setActive(null), []);
   // Return to the door/villager the visitor used when they come back.

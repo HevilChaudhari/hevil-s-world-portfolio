@@ -4,7 +4,7 @@
 
 **An interactive developer portfolio you can walk through.**
 
-Explore a pixel-art countryside village, talk to its villagers and step into its buildings to discover projects, test cases, vlogs, notes and experience. Prefer a regular website? Every page is one click away from the menu.
+Explore a pixel-art countryside village, talk to its villagers and step into its buildings to discover projects, test cases, vlogs, notes and experience. In a hurry? **Where to?** travels straight to any building.
 
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.9-3178C6?logo=typescript&logoColor=white)
@@ -24,7 +24,7 @@ Explore a pixel-art countryside village, talk to its villagers and step into its
 - **A playable village as the homepage.** Explore a top-down countryside village (paths, a river with bridges, a fountain square, a farm, an orchard and a castle) built from a Tiled tilemap and reusable sprites rather than one big background image.
 - **Seven portfolio locations.** My Home, Projects Workshop, Developer's Forge, Testing Laboratory, Knowledge Library, Vlog House, and the Resume & Contact Castle, each with a readable pixel signboard.
 - **Villagers with branching dialogue.** NPCs with portraits, typewriter text and keyboard, number-key or mouse choices that lead straight to the matching page.
-- **Never forced to play.** A header and a building menu reach every page, with optional "walk there" fast travel. Coming back to the village returns you to the door you used.
+- **Never lost.** **Where to?** either draws a trail to any building or travels there directly. Coming back to the village returns you to the door you used.
 - **Data-driven content.** Projects, dialogues, buildings and pages are plain TypeScript data. Adding a project means adding one object; missing details show a clearly marked placeholder instead of invented text.
 - **Cinematic opening.** The village starts as a small lit circle in the dark; entering the world grows the circle past the screen edges while the camera zooms out to the full-screen village.
 - **Free camera.** The camera follows the player, and visitors can drag to explore and scroll (or pinch) to zoom; *Focus on player* glides back.
@@ -38,9 +38,9 @@ Explore a pixel-art countryside village, talk to its villagers and step into its
 |---|---|
 | ![Dialogue with the Village Guide](docs/screenshots/dialogue.png) | ![The castle on the hill](docs/screenshots/castle.png) |
 
-| Building menu (no walking required) | Projects |
-|---|---|
-| ![Site menu listing every building and page](docs/screenshots/site-menu.png) | ![Projects page](docs/screenshots/projects.png) |
+| Projects |
+|---|
+| ![Projects page](docs/screenshots/projects.png) |
 
 ## How it works
 
@@ -110,9 +110,9 @@ Open http://localhost:5173.
 | E / Space | Talk, read, or enter a building |
 | Mouse drag | Look around the village |
 | Mouse wheel | Zoom in and out |
-| Esc | Open the menu |
+| Esc | Open Where to? |
 
-On phones and tablets, on-screen controls appear instead (a direction pad and **Use**); drag to look around and pinch to zoom. The **Menu** button lists every page without playing.
+On phones and tablets, on-screen controls appear instead (a direction pad and **Use**); drag to look around and pinch to zoom. The **Where to?** button travels to any building without walking.
 
 ## Project structure
 

@@ -3,7 +3,7 @@ const CONTROLS: { keys: string[]; action: string }[] = [
   { keys: ['E'], action: 'Interact' },
   { keys: ['Drag'], action: 'Explore' },
   { keys: ['Wheel'], action: 'Zoom' },
-  { keys: ['Esc'], action: 'Menu' },
+  { keys: ['Esc'], action: 'Where to?' },
 ];
 
 /**

@@ -12,7 +12,7 @@ const UI_SCALE = 2;
 const EDGE_MARGIN = 12;
 /** Extra room kept free at the bottom for the React controls bar / touch controls (screen px). */
 const BOTTOM_INSET = 48;
-/** ...and at the top for the title and Menu button. */
+/** ...and at the top for the title and Where to? button. */
 const TOP_INSET = 44;
 /** Badge radius, pointer scale and pointer distance from the badge centre (screen px). */
 const BADGE_RADIUS = BADGE_PX / 2;

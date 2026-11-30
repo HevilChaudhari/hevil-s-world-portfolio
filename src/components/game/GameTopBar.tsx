@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { BUILDINGS, type BuildingId } from '@/data/buildings';
 import type { CameraMode } from '@/game/camera/cameraMode';
 import { EventBus } from '@/game/systems/EventBus';
-import { useMenu } from '@/components/navigation/menuContext';
 
 const TOUCH_TIP_MS = 7000;
 
@@ -19,11 +18,9 @@ interface GameTopBarProps {
 
 /**
  * Minimal in-game bar (the site header is hidden on the village): the title,
- * "Focus on player" while the camera has been moved by hand, "Where to?", the
- * menu, and a chip while a trail leads somewhere ("Heading to ...").
+ * "Focus on player" while the camera has been moved by hand, "Where to?", and a chip while a trail leads somewhere ("Heading to ...").
  */
 export function GameTopBar({ mode, touch, onWhereTo, guide, onStopGuide }: GameTopBarProps) {
-  const menu = useMenu();
   const away = mode === 'panned' || mode === 'focusing';
   const [tip, setTip] = useState(true);
 
@@ -90,20 +87,6 @@ export function GameTopBar({ mode, touch, onWhereTo, guide, onStopGuide }: GameT
         >
           <PinIcon />
           Where to?
-        </button>
-        <button
-          type="button"
-          onClick={menu.open}
-          aria-haspopup="dialog"
-          aria-expanded={menu.isOpen}
-          className="pointer-events-auto flex items-center gap-2 bg-parchment px-3 py-1.5 text-xs text-soil-dark pixel-button hover:bg-wheat sm:text-sm"
-        >
-          <span aria-hidden="true" className="flex flex-col gap-[3px]">
-            <span className="block h-[3px] w-4 bg-soil-dark" />
-            <span className="block h-[3px] w-4 bg-soil-dark" />
-            <span className="block h-[3px] w-4 bg-soil-dark" />
-          </span>
-          Menu
         </button>
       </div>
     </div>
